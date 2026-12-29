@@ -16,6 +16,8 @@ TRAIN_BOTTOM = 450
 PLAYER_MIN_Y = TRAIN_TOP + 38
 PLAYER_MAX_Y = TRAIN_BOTTOM - 32
 CARRIAGE_WIDTH = 480
+CARRIAGE_GAP = 84
+CARRIAGE_PITCH = CARRIAGE_WIDTH + CARRIAGE_GAP
 PLAYER_HIT_W = 28
 PLAYER_HIT_H = 28
 
@@ -51,21 +53,27 @@ def player_hitbox(pos):
                        round(pos.y + 5 - PLAYER_HIT_H / 2),
                        PLAYER_HIT_W, PLAYER_HIT_H)
 
+def carriage_index(world_x):
+    return math.floor(world_x / CARRIAGE_PITCH)
+
+def is_outside_gap(world_x):
+    local_x = world_x - carriage_index(world_x) * CARRIAGE_PITCH
+    return CARRIAGE_WIDTH <= local_x < CARRIAGE_PITCH
+
 def obstacles_near(x):
-    # Compact wall-side seats and solid carriage partitions with a central doorway.
     obstacles = []
-    first = math.floor((x - WIDTH) / CARRIAGE_WIDTH) - 1
-    last = math.floor((x + WIDTH) / CARRIAGE_WIDTH) + 1
+    first = math.floor((x - WIDTH) / CARRIAGE_PITCH) - 1
+    last = math.floor((x + WIDTH) / CARRIAGE_PITCH) + 1
     for index in range(first, last + 1):
-        left = index * CARRIAGE_WIDTH
-        for sx in (left + 38, left + 248):
-            obstacles.append(pygame.Rect(sx, TRAIN_TOP + 20, 112, 34))
-            obstacles.append(pygame.Rect(sx, TRAIN_BOTTOM - 54, 112, 34))
-        divider_x = left + CARRIAGE_WIDTH - 10
-        doorway_top = TRAIN_TOP + 80
-        doorway_bottom = TRAIN_TOP + 180
-        obstacles.append(pygame.Rect(divider_x, TRAIN_TOP, 20, doorway_top - TRAIN_TOP))
-        obstacles.append(pygame.Rect(divider_x, doorway_bottom, 20, TRAIN_BOTTOM - doorway_bottom))
+        left = index * CARRIAGE_PITCH
+        for sx in (left + 42, left + 252):
+            obstacles.append(pygame.Rect(sx, TRAIN_TOP + 18, 108, 34))
+            obstacles.append(pygame.Rect(sx, TRAIN_BOTTOM - 48, 108, 34))
+        doorway_top = TRAIN_TOP + 94
+        doorway_bottom = TRAIN_TOP + 166
+        for edge_x in (left - 8, left + CARRIAGE_WIDTH - 8):
+            obstacles.append(pygame.Rect(edge_x, TRAIN_TOP, 16, doorway_top - TRAIN_TOP))
+            obstacles.append(pygame.Rect(edge_x, doorway_bottom, 16, TRAIN_BOTTOM - doorway_bottom))
     return obstacles
 
 def move_player(player, dx, dy):
@@ -112,12 +120,13 @@ def draw_forest_window(screen, rect, camera_x, parallax):
 def draw_train(screen, camera_x, light_level):
     # Compact side-cutaway carriage with a forest passing outside the windows.
     screen.fill((24, 28, 37))
-    first = math.floor(camera_x / CARRIAGE_WIDTH) - 1
-    last = math.floor((camera_x + WIDTH) / CARRIAGE_WIDTH) + 1
+    first = math.floor(camera_x / CARRIAGE_PITCH) - 1
+    last = math.floor((camera_x + WIDTH) / CARRIAGE_PITCH) + 1
 
     for index in range(first, last + 1):
-        world_left = index * CARRIAGE_WIDTH
+        world_left = index * CARRIAGE_PITCH
         x = round(world_left - camera_x)
+        pygame.draw.rect(screen, (17, 25, 34), (x + CARRIAGE_WIDTH, 0, CARRIAGE_GAP, HEIGHT))
         pygame.draw.rect(screen, (44, 49, 59), (x, 0, CARRIAGE_WIDTH, HEIGHT))
         pygame.draw.rect(screen, (122, 91, 69), (x + 8, TRAIN_TOP, CARRIAGE_WIDTH - 16, TRAIN_BOTTOM - TRAIN_TOP))
         pygame.draw.rect(screen, (166, 119, 83), (x + 13, TRAIN_TOP + 8, CARRIAGE_WIDTH - 26, TRAIN_BOTTOM - TRAIN_TOP - 16))
@@ -156,13 +165,12 @@ def draw_train(screen, camera_x, light_level):
             pygame.draw.rect(screen, (63, 48, 39), (lx - 3, TRAIN_BOTTOM + 4, 62, 13), border_radius=5)
             pygame.draw.rect(screen, lamp, (lx, TRAIN_BOTTOM + 6, 56, 8), border_radius=4)
 
-        divider_x = x + CARRIAGE_WIDTH - 10
-        doorway_top = TRAIN_TOP + 80
-        doorway_bottom = TRAIN_TOP + 180
-        pygame.draw.rect(screen, (34, 40, 49), (divider_x, TRAIN_TOP, 20, TRAIN_BOTTOM - TRAIN_TOP))
-        pygame.draw.rect(screen, (136, 125, 112), (divider_x + 4, TRAIN_TOP, 4, TRAIN_BOTTOM - TRAIN_TOP))
-        pygame.draw.rect(screen, (25, 31, 40), (divider_x - 3, doorway_top, 26, doorway_bottom - doorway_top))
-        pygame.draw.rect(screen, (165, 121, 84), (divider_x - 1, doorway_top, 3, doorway_bottom - doorway_top))
+        doorway_top = TRAIN_TOP + 94
+        doorway_bottom = TRAIN_TOP + 166
+        for edge_x in (x, x + CARRIAGE_WIDTH - 8):
+            pygame.draw.rect(screen, (34, 40, 49), (edge_x, TRAIN_TOP, 16, TRAIN_BOTTOM - TRAIN_TOP))
+            pygame.draw.rect(screen, (136, 125, 112), (edge_x + 4, TRAIN_TOP, 4, TRAIN_BOTTOM - TRAIN_TOP))
+            pygame.draw.rect(screen, (17, 25, 34), (edge_x - 1, doorway_top, 18, doorway_bottom - doorway_top))
 
     shade = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
     shade.fill((5, 8, 14, int(38 + (1.0 - light_level) * 115)))
@@ -183,6 +191,8 @@ def main():
     anim_step = 0
     running = True
 
+    snow_particles = []
+    snow_spawn_timer = 0.0
     bump_timer = random.uniform(7.0, 14.0)
     bump_left = 0.0
     bump_duration = 0.0
@@ -247,7 +257,30 @@ def main():
             anim_step = 0
 
         camera_x = player.x - WIDTH / 2
+        outside_gap = is_outside_gap(player.x)
+        if outside_gap:
+            snow_spawn_timer -= dt
+            while snow_spawn_timer <= 0:
+                snow_spawn_timer += random.uniform(0.025, 0.075)
+                snow_particles.append([player.x + random.uniform(-WIDTH * 0.65, WIDTH * 0.65),
+                                       random.uniform(TRAIN_TOP - 30, TRAIN_BOTTOM + 30),
+                                       random.uniform(-22, 22), random.uniform(55, 115),
+                                       random.uniform(1.5, 3.2)])
+            for flake in snow_particles:
+                flake[0] += flake[2] * dt
+                flake[1] += flake[3] * dt
+            snow_particles = [p for p in snow_particles if p[1] < TRAIN_BOTTOM + 40
+                              and abs(p[0] - player.x) < WIDTH]
+        else:
+            snow_spawn_timer = 0.0
+            snow_particles.clear()
+
         draw_train(screen, camera_x, light_level)
+        if outside_gap:
+            for fx, fy, drift, fall, radius in snow_particles:
+                sx, sy = round(fx - camera_x), round(fy)
+                if -5 <= sx <= WIDTH + 5:
+                    pygame.draw.circle(screen, (235, 243, 250), (sx, sy), max(1, round(radius)))
 
         if moving and anim_step in (0, 2):
             frame = sprites[facing]["walk"][0 if anim_step == 0 else 1]
