@@ -6,7 +6,8 @@ WIDTH, HEIGHT = 960, 640
 FPS = 60
 MOVE_SPEED = 190
 SCALE = 4
-FRAME_INTERVAL = 0.13
+# Each step of the walk cycle: walk 1 -> idle -> walk 2 -> idle.
+ANIMATION_STEP = 0.11
 
 def resource_path(relative):
     base = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
@@ -17,6 +18,14 @@ SPRITES = {
     "up":    {"idle": "Kriko_idle_back.png",  "walk": ["Kriko_walk_1_back.png", "Kriko_walk_2_back.png"]},
     "left":  {"idle": "Kriko_Idle_left.png",  "walk": ["Kriko_Walk_1_left.png", "Kriko_Walk_2_left.png"]},
     "right": {"idle": "Kriko_idle_right.png", "walk": ["Kriko_Walk_1_right.png", "Kriko_Walk_2_right.png"]},
+}
+
+# A newly pressed direction takes priority over any direction already held.
+KEY_DIRECTIONS = {
+    pygame.K_w: "up", pygame.K_UP: "up",
+    pygame.K_s: "down", pygame.K_DOWN: "down",
+    pygame.K_a: "left", pygame.K_LEFT: "left",
+    pygame.K_d: "right", pygame.K_RIGHT: "right",
 }
 
 def load_sprites():
@@ -39,9 +48,12 @@ def main():
     sprites = load_sprites()
     player = pygame.Vector2(WIDTH / 2, HEIGHT / 2)
     facing = "down"
-    moving = False
+
+    # Ordered list of currently held direction keys. The last one pressed wins.
+    held_directions = []
     anim_time = 0.0
-    anim_frame = 0
+    anim_step = 0
+    moving = False
     running = True
 
     while running:
@@ -49,29 +61,39 @@ def main():
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
                 running = False
-            elif event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
-                running = False
+            elif event.type == pygame.KEYDOWN:
+                if event.key == pygame.K_ESCAPE:
+                    running = False
+                elif event.key in KEY_DIRECTIONS:
+                    if event.key in held_directions:
+                        held_directions.remove(event.key)
+                    held_directions.append(event.key)
+            elif event.type == pygame.KEYUP and event.key in KEY_DIRECTIONS:
+                if event.key in held_directions:
+                    held_directions.remove(event.key)
 
-        keys = pygame.key.get_pressed()
-        direction = pygame.Vector2(
-            int(keys[pygame.K_d] or keys[pygame.K_RIGHT]) - int(keys[pygame.K_a] or keys[pygame.K_LEFT]),
-            int(keys[pygame.K_s] or keys[pygame.K_DOWN]) - int(keys[pygame.K_w] or keys[pygame.K_UP])
-        )
-        moving = direction.length_squared() > 0
+        direction_name = KEY_DIRECTIONS[held_directions[-1]] if held_directions else None
+        moving = direction_name is not None
+
         if moving:
-            direction = direction.normalize()
-            player += direction * MOVE_SPEED * dt
-            if abs(direction.x) > abs(direction.y):
-                facing = "right" if direction.x > 0 else "left"
-            else:
-                facing = "down" if direction.y > 0 else "up"
+            facing = direction_name
+            if facing == "left":
+                player.x -= MOVE_SPEED * dt
+            elif facing == "right":
+                player.x += MOVE_SPEED * dt
+            elif facing == "up":
+                player.y -= MOVE_SPEED * dt
+            elif facing == "down":
+                player.y += MOVE_SPEED * dt
+
             anim_time += dt
-            if anim_time >= FRAME_INTERVAL:
-                anim_time %= FRAME_INTERVAL
-                anim_frame = 1 - anim_frame
+            while anim_time >= ANIMATION_STEP:
+                anim_time -= ANIMATION_STEP
+                anim_step = (anim_step + 1) % 4
         else:
+            # Stop on the directional idle sprite and restart the walk cycle cleanly.
             anim_time = 0.0
-            anim_frame = 0
+            anim_step = 0
 
         player.x = max(32, min(WIDTH - 32, player.x))
         player.y = max(32, min(HEIGHT - 32, player.y))
@@ -83,7 +105,12 @@ def main():
                 if (x // tile + y // tile) % 2 == 0:
                     pygame.draw.rect(screen, (31, 36, 47), (x, y, tile, tile))
 
-        frame = sprites[facing]["walk"][anim_frame] if moving else sprites[facing]["idle"]
+        # Four-step cycle: walk frame 1, idle, walk frame 2, idle.
+        if moving and anim_step in (0, 2):
+            frame = sprites[facing]["walk"][0 if anim_step == 0 else 1]
+        else:
+            frame = sprites[facing]["idle"]
+
         rendered = pygame.transform.scale(frame, (64 * SCALE, 64 * SCALE))
         rect = rendered.get_rect(midbottom=(round(player.x), round(player.y + 18)))
         screen.blit(rendered, rect)
