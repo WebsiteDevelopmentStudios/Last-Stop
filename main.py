@@ -68,11 +68,13 @@ def load_world_assets():
         return pygame.image.load(resource_path(path)).convert_alpha()
 
     sky = pygame.image.load(resource_path(os.path.join("assets", "skybox", "sky.jpg"))).convert()
+    grass = pygame.image.load(resource_path(os.path.join("assets", "environment", "grass", "grass.jpg"))).convert()
     trees_atlas = load_image(os.path.join("assets", "environment", "trees", "trees.png"))
     bushes_atlas = load_image(os.path.join("assets", "environment", "bushes", "bush.png"))
     rocks_atlas = load_image(os.path.join("assets", "environment", "rocks", "rocks.png"))
     return {
         "sky": sky,
+        "grass": grass,
         "trees": atlas_cells(trees_atlas, 4, 3),
         "bushes": atlas_cells(bushes_atlas, 9, 4),
         "rocks": atlas_cells(rocks_atlas, 6, 6),
@@ -173,33 +175,45 @@ def draw_forest_window(screen, rect, elapsed, world_assets):
 
 
 def draw_world_background(screen, camera_x, elapsed, world_assets):
-    # Paint the world FIRST. The train PNGs have transparent areas, so this
-    # sky and scenery remain visible through the carriage windows and gaps.
     sky = pygame.transform.scale(world_assets["sky"], (WIDTH, HEIGHT))
     screen.blit(sky, (0, 0))
 
-    # Independent time-based parallax layers: scenery keeps moving while
-    # Kriko is idle and never follows his animation state.
-    tree_shift = (elapsed * 13.0) % 190.0
-    bush_shift = (elapsed * 34.0) % 145.0
-    rock_shift = (elapsed * 52.0) % 105.0
+    # Fill the bottom of the scene with a continuous grass landscape.
+    ground_top = 430
+    grass_tile = pygame.transform.scale(world_assets["grass"], (256, 256))
+    for row_y in range(ground_top, HEIGHT, 256):
+        for col_x in range(-256, WIDTH + 256, 256):
+            screen.blit(grass_tile, (col_x, row_y))
 
-    # Distant trees sit behind the carriage silhouette.
-    for i in range(-2, 9):
-        x = i * 105 - tree_shift
-        tree = fit_sprite(world_assets["trees"][(i + 24) % len(world_assets["trees"])], 92, 108)
-        screen.blit(tree, (round(x), 100 - tree.get_height()))
+    # Trees are ten times the previous on-screen render bounds.
+    tree_shift = (elapsed * 13.0) % 460.0
+    for i in range(-2, 6):
+        x = i * 460 - tree_shift
+        tree = fit_sprite(world_assets["trees"][(i + 24) % len(world_assets["trees"])], 920, 1080)
+        screen.blit(tree, (round(x), ground_top - tree.get_height()))
 
-    # Bushes and rocks form a closer, faster-moving foreground layer.
-    for i in range(-3, 12):
-        x = i * 78 - bush_shift
-        bush = fit_sprite(world_assets["bushes"][(i + 30) % len(world_assets["bushes"])], 66, 52)
-        screen.blit(bush, (round(x), 405 - bush.get_height()))
+    # Large bushes sit along the grass edge with varied spacing and scale.
+    bush_shift = (elapsed * 34.0) % 330.0
+    bush_layout = [(0,0.92),(115,1.18),(260,0.78),(390,1.10),(555,0.88),(700,1.22),(865,0.84),(1010,1.08),(1160,0.96),(1325,1.16)]
+    for i, (base_x, scale) in enumerate(bush_layout):
+        x = (base_x - bush_shift) % (WIDTH + 420) - 210
+        bush = world_assets["bushes"][(i * 3 + 5) % len(world_assets["bushes"])]
+        bw, bh = bush.get_size()
+        bush = pygame.transform.scale(bush, (max(1, round(bw * 2.8 * scale)), max(1, round(bh * 2.8 * scale))))
+        screen.blit(bush, (round(x), ground_top + 115 - bush.get_height()))
 
-    for i in range(-3, 14):
-        x = i * 61 - rock_shift
-        rock = fit_sprite(world_assets["rocks"][(i + 18) % len(world_assets["rocks"])], 42, 30)
-        screen.blit(rock, (round(x), 510 - rock.get_height()))
+    # Scatter rocks across the grass with varied sizes and heights.
+    rock_shift = (elapsed * 52.0) % 260.0
+    rng = random.Random(8421)
+    for i in range(32):
+        base_x = rng.randint(0, WIDTH + 520)
+        base_y = rng.randint(ground_top + 70, HEIGHT - 12)
+        scale = rng.uniform(0.75, 1.65)
+        x = (base_x - rock_shift) % (WIDTH + 520) - 80
+        rock = world_assets["rocks"][rng.randrange(len(world_assets["rocks"]))]
+        rw, rh = rock.get_size()
+        rock = pygame.transform.scale(rock, (max(1, round(rw * 1.9 * scale)), max(1, round(rh * 1.9 * scale))))
+        screen.blit(rock, (round(x), round(base_y - rock.get_height())))
 
 
 def draw_train(screen, camera_x, light_level, elapsed, world_assets):
