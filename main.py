@@ -117,7 +117,7 @@ def draw_forest_window(screen, rect, camera_x, parallax):
         pygame.draw.ellipse(screen, (48, 111, 66), (bx + 12, horizon - 22, 48, 32))
     pygame.draw.rect(screen, (150, 180, 165), (rect.left, rect.top, rect.width, 2))
 
-def draw_train(screen, camera_x, light_level):
+def draw_train(screen, camera_x, light_level, roof_alpha=0):
     # Compact side-cutaway carriage with a forest passing outside the windows.
     screen.fill((24, 28, 37))
     first = math.floor(camera_x / CARRIAGE_PITCH) - 1
@@ -172,6 +172,20 @@ def draw_train(screen, camera_x, light_level):
             pygame.draw.rect(screen, (136, 125, 112), (edge_x + 4, TRAIN_TOP, 4, TRAIN_BOTTOM - TRAIN_TOP))
             pygame.draw.rect(screen, (17, 25, 34), (edge_x - 1, doorway_top, 18, doorway_bottom - doorway_top))
 
+    # A short overhead connector roof fades in while Kriko is between cars.
+    # It is drawn only across the exposed gap, leaving the falling snow visible below.
+    if roof_alpha > 0:
+        roof_layer = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+        for index in range(first, last + 1):
+            gap_x = round(index * CARRIAGE_PITCH + CARRIAGE_WIDTH - camera_x)
+            roof_rect = pygame.Rect(gap_x, TRAIN_TOP - 64, CARRIAGE_GAP, 74)
+            pygame.draw.rect(roof_layer, (43, 53, 65, int(roof_alpha)), roof_rect)
+            pygame.draw.rect(roof_layer, (132, 143, 151, int(roof_alpha)), (gap_x, TRAIN_TOP - 64, CARRIAGE_GAP, 7))
+            pygame.draw.line(roof_layer, (184, 194, 199, int(roof_alpha)), (gap_x + 8, TRAIN_TOP - 49), (gap_x + CARRIAGE_GAP - 8, TRAIN_TOP - 49), 2)
+            pygame.draw.rect(roof_layer, (29, 36, 45, int(roof_alpha)), (gap_x + 5, TRAIN_TOP - 4, 5, 15))
+            pygame.draw.rect(roof_layer, (29, 36, 45, int(roof_alpha)), (gap_x + CARRIAGE_GAP - 10, TRAIN_TOP - 4, 5, 15))
+        screen.blit(roof_layer, (0, 0))
+
     shade = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
     shade.fill((5, 8, 14, int(38 + (1.0 - light_level) * 115)))
     screen.blit(shade, (0, 0))
@@ -193,6 +207,7 @@ def main():
 
     snow_particles = []
     snow_spawn_timer = 0.0
+    roof_alpha = 0.0
     bump_timer = random.uniform(7.0, 14.0)
     bump_left = 0.0
     bump_duration = 0.0
@@ -277,7 +292,11 @@ def main():
             snow_spawn_timer = 0.0
             snow_particles.clear()
 
-        draw_train(screen, camera_x, light_level)
+        roof_target = 220.0 if outside_gap else 0.0
+        roof_alpha += (roof_target - roof_alpha) * min(1.0, dt * 5.5)
+        if abs(roof_target - roof_alpha) < 0.5:
+            roof_alpha = roof_target
+        draw_train(screen, camera_x, light_level, roof_alpha)
         if outside_gap:
             for fx, fy, drift, fall, radius in snow_particles:
                 sx, sy = round(fx - camera_x), round(fy)
