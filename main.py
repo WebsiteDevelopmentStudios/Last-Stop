@@ -5,9 +5,9 @@ import pygame
 WIDTH, HEIGHT = 960, 640
 FPS = 60
 MOVE_SPEED = 190
-SCALE = 4
+SCALE = 2
 # Each step of the walk cycle: walk 1 -> idle -> walk 2 -> idle.
-ANIMATION_STEP = 0.11
+ANIMATION_STEP = 0.25
 
 def resource_path(relative):
     base = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
