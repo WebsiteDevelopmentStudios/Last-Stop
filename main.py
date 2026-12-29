@@ -69,8 +69,8 @@ def obstacles_near(x):
         for sx in (left + 42, left + 252):
             obstacles.append(pygame.Rect(sx, TRAIN_TOP + 18, 108, 34))
             obstacles.append(pygame.Rect(sx, TRAIN_BOTTOM - 48, 108, 34))
-        doorway_top = TRAIN_TOP + 94
-        doorway_bottom = TRAIN_TOP + 166
+        doorway_top = TRAIN_TOP + 66
+        doorway_bottom = TRAIN_TOP + 134
         for edge_x in (left - 8, left + CARRIAGE_WIDTH - 8):
             obstacles.append(pygame.Rect(edge_x, TRAIN_TOP, 16, doorway_top - TRAIN_TOP))
             obstacles.append(pygame.Rect(edge_x, doorway_bottom, 16, TRAIN_BOTTOM - doorway_bottom))
@@ -100,26 +100,29 @@ def move_player(player, dx, dy):
             hit = player_hitbox(player)
 
 def draw_forest_window(screen, rect, elapsed):
-    # Separate, non-overlapping tree silhouettes and nearer bushes.
+    # Distinct silhouettes with clear gaps so the scenery never piles into itself.
     pygame.draw.rect(screen, (117, 151, 145), rect)
-    far_shift = (elapsed * 13.0) % 260
-    near_shift = (elapsed * 48.0) % 190
+    far_shift = (elapsed * 13.0) % 300
+    near_shift = (elapsed * 48.0) % 210
     horizon = rect.bottom - 7
     pygame.draw.rect(screen, (79, 112, 91), (rect.left, rect.top + 25, rect.width, rect.height - 25))
+
+    # Distant conifers: each tree occupies its own lane with a visible gap.
     for i in range(-2, 5):
-        tx = rect.left + i * 74 - far_shift
-        if tx + 42 < rect.left or tx > rect.right:
+        tx = rect.left + i * 64 - far_shift
+        if tx + 34 < rect.left or tx > rect.right:
             continue
-        pygame.draw.rect(screen, (66, 76, 65), (int(tx + 18), rect.top + 24, 6, 23))
-        pygame.draw.polygon(screen, (38, 77, 62), [(int(tx), horizon), (int(tx + 21), rect.top + 4), (int(tx + 42), horizon)])
-        pygame.draw.polygon(screen, (49, 91, 67), [(int(tx + 10), horizon), (int(tx + 31), rect.top + 13), (int(tx + 54), horizon)])
-    # Foreground shrubs have their own faster drift and stay spaced apart.
-    for i in range(-2, 6):
-        bx = rect.left + i * 48 - near_shift
-        if bx + 38 < rect.left or bx > rect.right:
+        pygame.draw.rect(screen, (66, 76, 65), (int(tx + 15), rect.top + 25, 4, 17))
+        pygame.draw.polygon(screen, (38, 77, 62),
+                            [(int(tx), horizon), (int(tx + 17), rect.top + 3), (int(tx + 34), horizon)])
+
+    # Foreground bushes are separate rounded clumps, moving faster than the trees.
+    for i in range(-2, 7):
+        bx = rect.left + i * 42 - near_shift
+        if bx + 28 < rect.left or bx > rect.right:
             continue
-        pygame.draw.ellipse(screen, (34, 83, 54), (int(bx), horizon - 12, 31, 17))
-        pygame.draw.ellipse(screen, (54, 119, 70), (int(bx + 17), horizon - 17, 30, 22))
+        pygame.draw.ellipse(screen, (34, 83, 54), (int(bx), horizon - 12, 27, 15))
+        pygame.draw.ellipse(screen, (54, 119, 70), (int(bx + 4), horizon - 17, 22, 17))
     pygame.draw.rect(screen, (148, 177, 166), rect, 2)
 
 
