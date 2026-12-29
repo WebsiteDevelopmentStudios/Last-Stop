@@ -11,10 +11,10 @@ SPRINT_SPEED = 190
 ANIMATION_STEP = 0.25
 SPRINT_ANIMATION_STEP = 0.20
 PLAYER_SIZE = 64
-TRAIN_TOP = 112
-TRAIN_BOTTOM = 528
-PLAYER_MIN_Y = TRAIN_TOP + 64
-PLAYER_MAX_Y = TRAIN_BOTTOM - 38
+TRAIN_TOP = 190
+TRAIN_BOTTOM = 450
+PLAYER_MIN_Y = TRAIN_TOP + 38
+PLAYER_MAX_Y = TRAIN_BOTTOM - 32
 CARRIAGE_WIDTH = 480
 PLAYER_HIT_W = 28
 PLAYER_HIT_H = 28
@@ -52,19 +52,20 @@ def player_hitbox(pos):
                        PLAYER_HIT_W, PLAYER_HIT_H)
 
 def obstacles_near(x):
-    # Seats block movement. Dividers have a central doorway, so the aisle stays traversable.
+    # Compact wall-side seats and solid carriage partitions with a central doorway.
     obstacles = []
     first = math.floor((x - WIDTH) / CARRIAGE_WIDTH) - 1
     last = math.floor((x + WIDTH) / CARRIAGE_WIDTH) + 1
     for index in range(first, last + 1):
         left = index * CARRIAGE_WIDTH
-        for sx in (left + 76, left + 276):
-            obstacles.append(pygame.Rect(sx, TRAIN_TOP + 22, 86, 42))
-            obstacles.append(pygame.Rect(sx, TRAIN_BOTTOM - 64, 86, 42))
-        # Solid carriage partition with a doorway opening in the middle.
+        for sx in (left + 38, left + 248):
+            obstacles.append(pygame.Rect(sx, TRAIN_TOP + 20, 112, 34))
+            obstacles.append(pygame.Rect(sx, TRAIN_BOTTOM - 54, 112, 34))
         divider_x = left + CARRIAGE_WIDTH - 10
-        obstacles.append(pygame.Rect(divider_x, TRAIN_TOP, 20, 158))
-        obstacles.append(pygame.Rect(divider_x, TRAIN_TOP + 258, 20, TRAIN_BOTTOM - (TRAIN_TOP + 258)))
+        doorway_top = TRAIN_TOP + 80
+        doorway_bottom = TRAIN_TOP + 180
+        obstacles.append(pygame.Rect(divider_x, TRAIN_TOP, 20, doorway_top - TRAIN_TOP))
+        obstacles.append(pygame.Rect(divider_x, doorway_bottom, 20, TRAIN_BOTTOM - doorway_bottom))
     return obstacles
 
 def move_player(player, dx, dy):
@@ -90,9 +91,26 @@ def move_player(player, dx, dy):
                 player.y = obstacle.bottom - 5 + PLAYER_HIT_H / 2
             hit = player_hitbox(player)
 
+def draw_forest_window(screen, rect, camera_x, parallax):
+    # Distant tree line drifts slowly; foreground bushes move faster for depth.
+    pygame.draw.rect(screen, (102, 143, 126), rect)
+    offset_far = int(camera_x * parallax * 0.22) % 420
+    offset_near = int(camera_x * parallax * 0.78) % 300
+    horizon = rect.bottom - 12
+    pygame.draw.rect(screen, (79, 119, 94), (rect.left, horizon - 20, rect.width, 32))
+    for i in range(-1, 4):
+        tx = rect.left + i * 140 - offset_far
+        pygame.draw.polygon(screen, (42, 82, 67), [(tx, horizon), (tx + 32, rect.top + 8), (tx + 64, horizon)])
+        pygame.draw.polygon(screen, (53, 99, 74), [(tx + 42, horizon), (tx + 78, rect.top + 17), (tx + 112, horizon)])
+    pygame.draw.rect(screen, (67, 104, 70), (rect.left, horizon + 3, rect.width, 9))
+    for i in range(-1, 5):
+        bx = rect.left + i * 78 - offset_near
+        pygame.draw.ellipse(screen, (34, 83, 54), (bx, horizon - 15, 62, 28))
+        pygame.draw.ellipse(screen, (48, 111, 66), (bx + 12, horizon - 22, 48, 32))
+    pygame.draw.rect(screen, (150, 180, 165), (rect.left, rect.top, rect.width, 2))
+
 def draw_train(screen, camera_x, light_level):
-    # Reference-inspired side-cutaway carriage: warm metal panels, teal upholstery,
-    # chunky dark outlines, repeated windows and modular carriage connections.
+    # Compact side-cutaway carriage with a forest passing outside the windows.
     screen.fill((24, 28, 37))
     first = math.floor(camera_x / CARRIAGE_WIDTH) - 1
     last = math.floor((camera_x + WIDTH) / CARRIAGE_WIDTH) + 1
@@ -100,8 +118,6 @@ def draw_train(screen, camera_x, light_level):
     for index in range(first, last + 1):
         world_left = index * CARRIAGE_WIDTH
         x = round(world_left - camera_x)
-
-        # Carriage shell and warm patterned floor.
         pygame.draw.rect(screen, (44, 49, 59), (x, 0, CARRIAGE_WIDTH, HEIGHT))
         pygame.draw.rect(screen, (122, 91, 69), (x + 8, TRAIN_TOP, CARRIAGE_WIDTH - 16, TRAIN_BOTTOM - TRAIN_TOP))
         pygame.draw.rect(screen, (166, 119, 83), (x + 13, TRAIN_TOP + 8, CARRIAGE_WIDTH - 26, TRAIN_BOTTOM - TRAIN_TOP - 16))
@@ -110,31 +126,29 @@ def draw_train(screen, camera_x, light_level):
         for px in range(x + 18, x + CARRIAGE_WIDTH - 16, 18):
             pygame.draw.line(screen, (158, 111, 79), (px, TRAIN_TOP + 10), (px, TRAIN_BOTTOM - 10), 1)
 
-        # Heavy upper and lower carriage walls with inset windows.
         pygame.draw.rect(screen, (58, 66, 77), (x, 0, CARRIAGE_WIDTH, TRAIN_TOP))
         pygame.draw.rect(screen, (58, 66, 77), (x, TRAIN_BOTTOM, CARRIAGE_WIDTH, HEIGHT - TRAIN_BOTTOM))
         pygame.draw.rect(screen, (117, 125, 132), (x, TRAIN_TOP - 8, CARRIAGE_WIDTH, 12))
         pygame.draw.rect(screen, (117, 125, 132), (x, TRAIN_BOTTOM - 4, CARRIAGE_WIDTH, 12))
-        pygame.draw.line(screen, (32, 38, 47), (x, TRAIN_TOP + 2), (x + CARRIAGE_WIDTH, TRAIN_TOP + 2), 4)
-        pygame.draw.line(screen, (32, 38, 47), (x, TRAIN_BOTTOM - 2), (x + CARRIAGE_WIDTH, TRAIN_BOTTOM - 2), 4)
 
+        # Windows show two parallax forest layers.
         for wx in (x + 22, x + 162, x + 302):
-            for wy in (14, 552):
-                pygame.draw.rect(screen, (27, 34, 44), (wx, wy, 112, 68), border_radius=5)
-                pygame.draw.rect(screen, (79, 128, 151), (wx + 5, wy + 5, 102, 58), border_radius=3)
-                pygame.draw.line(screen, (151, 177, 185), (wx + 56, wy + 7), (wx + 56, wy + 61), 2)
-                pygame.draw.line(screen, (46, 82, 104), (wx + 8, wy + 49), (wx + 104, wy + 49), 2)
+            for wy in (42, 542):
+                window = pygame.Rect(wx + 5, wy + 5, 102, 48)
+                pygame.draw.rect(screen, (27, 34, 44), (wx, wy, 112, 58), border_radius=5)
+                draw_forest_window(screen, window, camera_x, 1.0)
+                pygame.draw.rect(screen, (37, 49, 57), window, 3, border_radius=2)
+                pygame.draw.line(screen, (151, 177, 185), (wx + 56, wy + 7), (wx + 56, wy + 51), 2)
 
-        # Teal bench seats, arm rests, and table details along both sides.
-        for sy in (TRAIN_TOP + 28, TRAIN_BOTTOM - 72):
-            for sx in (x + 38, x + 248):
-                pygame.draw.rect(screen, (67, 40, 43), (sx - 5, sy - 5, 154, 54), border_radius=7)
-                pygame.draw.rect(screen, (36, 91, 91), (sx, sy, 144, 44), border_radius=5)
-                pygame.draw.rect(screen, (54, 132, 124), (sx + 5, sy + 5, 134, 32), border_radius=3)
-                pygame.draw.line(screen, (111, 173, 157), (sx + 12, sy + 7), (sx + 132, sy + 7), 2)
-                pygame.draw.rect(screen, (92, 69, 55), (sx + 62, sy + 43, 18, 9))
+        # Smaller individual seats along the upper and lower walls, leaving a clear aisle.
+        for sy in (TRAIN_TOP + 18, TRAIN_BOTTOM - 48):
+            for sx in (x + 42, x + 252):
+                pygame.draw.rect(screen, (54, 34, 39), (sx - 4, sy - 4, 116, 42), border_radius=6)
+                pygame.draw.rect(screen, (36, 91, 91), (sx, sy, 108, 34), border_radius=4)
+                pygame.draw.rect(screen, (54, 132, 124), (sx + 4, sy + 4, 100, 24), border_radius=3)
+                pygame.draw.line(screen, (111, 173, 157), (sx + 10, sy + 6), (sx + 98, sy + 6), 2)
+                pygame.draw.rect(screen, (75, 54, 45), (sx + 46, sy + 34, 16, 7))
 
-        # Warm ceiling lamps and small wall fittings.
         lamp = (255, int(205 * light_level), int(145 * light_level))
         for lx in (x + 104, x + 344):
             pygame.draw.rect(screen, (63, 48, 39), (lx - 3, TRAIN_TOP - 17, 62, 13), border_radius=5)
@@ -142,14 +156,14 @@ def draw_train(screen, camera_x, light_level):
             pygame.draw.rect(screen, (63, 48, 39), (lx - 3, TRAIN_BOTTOM + 4, 62, 13), border_radius=5)
             pygame.draw.rect(screen, lamp, (lx, TRAIN_BOTTOM + 6, 56, 8), border_radius=4)
 
-        # End bulkhead and doorway opening between connected cars.
         divider_x = x + CARRIAGE_WIDTH - 10
+        doorway_top = TRAIN_TOP + 80
+        doorway_bottom = TRAIN_TOP + 180
         pygame.draw.rect(screen, (34, 40, 49), (divider_x, TRAIN_TOP, 20, TRAIN_BOTTOM - TRAIN_TOP))
         pygame.draw.rect(screen, (136, 125, 112), (divider_x + 4, TRAIN_TOP, 4, TRAIN_BOTTOM - TRAIN_TOP))
-        pygame.draw.rect(screen, (25, 31, 40), (divider_x - 3, TRAIN_TOP + 158, 26, 100))
-        pygame.draw.rect(screen, (165, 121, 84), (divider_x - 1, TRAIN_TOP + 158, 3, 100))
+        pygame.draw.rect(screen, (25, 31, 40), (divider_x - 3, doorway_top, 26, doorway_bottom - doorway_top))
+        pygame.draw.rect(screen, (165, 121, 84), (divider_x - 1, doorway_top, 3, doorway_bottom - doorway_top))
 
-    # Flicker dims the whole carriage while keeping the palette readable.
     shade = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
     shade.fill((5, 8, 14, int(38 + (1.0 - light_level) * 115)))
     screen.blit(shade, (0, 0))
