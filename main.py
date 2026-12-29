@@ -40,13 +40,55 @@ KEY_DIRECTIONS = {
 
 def load_sprites():
     result = {}
+    sprite_dir = os.path.join("assets", "Kriko Sprite")
     for direction, frames in SPRITES.items():
         result[direction] = {
-            "idle": pygame.image.load(resource_path("assets/" + frames["idle"])).convert_alpha(),
-            "walk": [pygame.image.load(resource_path("assets/" + name)).convert_alpha()
+            "idle": pygame.image.load(resource_path(os.path.join(sprite_dir, frames["idle"]))).convert_alpha(),
+            "walk": [pygame.image.load(resource_path(os.path.join(sprite_dir, name))).convert_alpha()
                      for name in frames["walk"]],
         }
     return result
+
+
+def atlas_cells(image, columns, rows):
+    cells = []
+    width, height = image.get_size()
+    for row in range(rows):
+        for column in range(columns):
+            left = round(column * width / columns)
+            top = round(row * height / rows)
+            right = round((column + 1) * width / columns)
+            bottom = round((row + 1) * height / rows)
+            cells.append(image.subsurface((left, top, right - left, bottom - top)).copy())
+    return cells
+
+
+def load_world_assets():
+    def load_image(path):
+        return pygame.image.load(resource_path(path)).convert_alpha()
+
+    sky = pygame.image.load(resource_path(os.path.join("assets", "skybox", "sky.jpg"))).convert()
+    trees_atlas = load_image(os.path.join("assets", "environment", "trees", "trees.png"))
+    bushes_atlas = load_image(os.path.join("assets", "environment", "bushes", "bush.png"))
+    rocks_atlas = load_image(os.path.join("assets", "environment", "rocks", "rocks.png"))
+    return {
+        "sky": sky,
+        "trees": atlas_cells(trees_atlas, 4, 3),
+        "bushes": atlas_cells(bushes_atlas, 9, 4),
+        "rocks": atlas_cells(rocks_atlas, 6, 6),
+        "roof": load_image(os.path.join("assets", "train", "Train+lidversion.png")),
+        "track_frames": [
+            load_image(os.path.join("assets", "train", "Train+tracks1.png")),
+            load_image(os.path.join("assets", "train", "Train+tracks2.png")),
+        ],
+    }
+
+
+def fit_sprite(image, max_width, max_height):
+    width, height = image.get_size()
+    scale = min(max_width / max(1, width), max_height / max(1, height))
+    size = (max(1, round(width * scale)), max(1, round(height * scale)))
+    return pygame.transform.scale(image, size)
 
 def player_hitbox(pos):
     return pygame.Rect(round(pos.x - PLAYER_HIT_W / 2),
@@ -99,34 +141,38 @@ def move_player(player, dx, dy):
                 player.y = obstacle.bottom - 5 + PLAYER_HIT_H / 2
             hit = player_hitbox(player)
 
-def draw_forest_window(screen, rect, elapsed):
-    # Distinct silhouettes with clear gaps so the scenery never piles into itself.
-    pygame.draw.rect(screen, (117, 151, 145), rect)
-    far_shift = (elapsed * 13.0) % 300
-    near_shift = (elapsed * 48.0) % 210
-    horizon = rect.bottom - 7
-    pygame.draw.rect(screen, (79, 112, 91), (rect.left, rect.top + 25, rect.width, rect.height - 25))
+def draw_forest_window(screen, rect, elapsed, world_assets):
+    # The supplied sky image is the distant backdrop; the sprite atlases sit in
+    # independent parallax layers and continue moving even when Kriko is idle.
+    sky = pygame.transform.scale(world_assets["sky"], rect.size)
+    screen.blit(sky, rect.topleft)
+    old_clip = screen.get_clip()
+    screen.set_clip(rect)
 
-    # Distant conifers: each tree occupies its own lane with a visible gap.
+    far_shift = (elapsed * 13.0) % 150
+    near_shift = (elapsed * 48.0) % 115
+    horizon = rect.bottom - 2
+
     for i in range(-2, 5):
-        tx = rect.left + i * 64 - far_shift
-        if tx + 34 < rect.left or tx > rect.right:
-            continue
-        pygame.draw.rect(screen, (66, 76, 65), (int(tx + 15), rect.top + 25, 4, 17))
-        pygame.draw.polygon(screen, (38, 77, 62),
-                            [(int(tx), horizon), (int(tx + 17), rect.top + 3), (int(tx + 34), horizon)])
+        tx = rect.left + i * 42 - far_shift
+        tree = fit_sprite(world_assets["trees"][(i + 7) % len(world_assets["trees"])], 38, 48)
+        screen.blit(tree, (round(tx), horizon - tree.get_height()))
 
-    # Foreground bushes are separate rounded clumps, moving faster than the trees.
-    for i in range(-2, 7):
-        bx = rect.left + i * 42 - near_shift
-        if bx + 28 < rect.left or bx > rect.right:
-            continue
-        pygame.draw.ellipse(screen, (34, 83, 54), (int(bx), horizon - 12, 27, 15))
-        pygame.draw.ellipse(screen, (54, 119, 70), (int(bx + 4), horizon - 17, 22, 17))
+    for i in range(-3, 7):
+        bx = rect.left + i * 25 - near_shift
+        bush = fit_sprite(world_assets["bushes"][(i + 12) % len(world_assets["bushes"])], 28, 25)
+        screen.blit(bush, (round(bx), horizon - bush.get_height() + 2))
+
+    for i in range(-2, 6):
+        rx = rect.left + i * 29 - near_shift * 1.12
+        rock = fit_sprite(world_assets["rocks"][(i + 12) % len(world_assets["rocks"])], 19, 13)
+        screen.blit(rock, (round(rx), rect.bottom - rock.get_height()))
+
+    screen.set_clip(old_clip)
     pygame.draw.rect(screen, (148, 177, 166), rect, 2)
 
 
-def draw_train(screen, camera_x, light_level, roof_alpha=0, elapsed=0.0):
+def draw_train(screen, camera_x, light_level, elapsed, world_assets):
     screen.fill((22, 28, 37))
     first = math.floor(camera_x / CARRIAGE_PITCH) - 1
     last = math.floor((camera_x + WIDTH) / CARRIAGE_PITCH) + 1
@@ -170,7 +216,7 @@ def draw_train(screen, camera_x, light_level, roof_alpha=0, elapsed=0.0):
                 outer = pygame.Rect(wx, wy, 112, 52)
                 inner = outer.inflate(-10, -8)
                 pygame.draw.rect(screen, (27, 34, 44), outer, border_radius=5)
-                draw_forest_window(screen, inner, elapsed)
+                draw_forest_window(screen, inner, elapsed, world_assets)
                 window_rects.append(inner)
                 pygame.draw.rect(screen, (37, 49, 57), outer, 4, border_radius=5)
                 pygame.draw.line(screen, (151, 177, 185), (wx + 56, wy + 5), (wx + 56, wy + 47), 2)
@@ -195,16 +241,16 @@ def draw_train(screen, camera_x, light_level, roof_alpha=0, elapsed=0.0):
             pygame.draw.rect(screen, (136, 125, 112), (edge_x + 4, TRAIN_TOP, 4, TRAIN_BOTTOM - TRAIN_TOP))
             pygame.draw.rect(screen, (10, 17, 25), (edge_x - 1, door_top, 18, door_bottom - door_top))
 
-    # Moving track and sleepers at the bottom, driven by time rather than player input.
-    track_y = 574
-    pygame.draw.rect(screen, (48, 53, 60), (0, track_y - 13, WIDTH, 66))
-    pygame.draw.line(screen, (174, 181, 184), (0, track_y + 3), (WIDTH, track_y + 3), 5)
-    pygame.draw.line(screen, (174, 181, 184), (0, track_y + 35), (WIDTH, track_y + 35), 5)
-    sleeper_shift = (elapsed * 150.0) % 58
-    for i in range(-1, 20):
-        sx = int(i * 58 - sleeper_shift)
-        pygame.draw.rect(screen, (91, 66, 48), (sx, track_y - 4, 30, 42), border_radius=3)
-        pygame.draw.line(screen, (123, 91, 65), (sx + 3, track_y + 1), (sx + 27, track_y + 1), 2)
+    # Seamless 100px track tiles: both supplied frames share the same tile
+    # footprint, so switching frames never shifts the rail alignment.
+    track_frame = world_assets["track_frames"][int(elapsed * 4.0) % 2]
+    track_tile = pygame.transform.scale(track_frame, (100, 100))
+    track_y = 520
+    track_shift = (elapsed * 150.0) % 100.0
+    pygame.draw.rect(screen, (25, 30, 38), (0, track_y, WIDTH, 120))
+    for tile_index in range(-1, WIDTH // 100 + 2):
+        tile_x = round(tile_index * 100 - track_shift)
+        screen.blit(track_tile, (tile_x, track_y))
 
     # Snow outside the train remains visible through every window.
     snow_layer = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
@@ -222,18 +268,28 @@ def draw_train(screen, camera_x, light_level, roof_alpha=0, elapsed=0.0):
                 snow_layer.set_clip(None)
     screen.blit(snow_layer, (0, 0))
 
-    # Connector roof fades in only over the exposed gap.
-    if roof_alpha > 0:
-        roof_layer = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
-        for index in range(first, last + 1):
-            gx = round(index * CARRIAGE_PITCH + CARRIAGE_WIDTH - camera_x)
-            pygame.draw.rect(roof_layer, (43, 53, 65, int(roof_alpha)), (gx, TRAIN_TOP - 42, CARRIAGE_GAP, 50))
-            pygame.draw.rect(roof_layer, (132, 143, 151, int(roof_alpha)), (gx, TRAIN_TOP - 42, CARRIAGE_GAP, 7))
-        screen.blit(roof_layer, (0, 0))
-
     shade = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
     shade.fill((5, 8, 14, int(30 + (1.0 - light_level) * 105)))
     screen.blit(shade, (0, 0))
+
+def draw_train_roof(screen, camera_x, roof_alpha, world_assets):
+    if roof_alpha <= 0:
+        return
+    first = math.floor(camera_x / CARRIAGE_PITCH) - 1
+    last = math.floor((camera_x + WIDTH) / CARRIAGE_PITCH) + 1
+    roof_layer = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+    roof_sprite = pygame.transform.scale(world_assets["roof"], (CARRIAGE_WIDTH, TRAIN_TOP))
+    roof_sprite.set_alpha(int(roof_alpha))
+    for index in range(first, last + 1):
+        x = round(index * CARRIAGE_PITCH - camera_x)
+        roof_layer.blit(roof_sprite, (x, 0))
+        gx = x + CARRIAGE_WIDTH
+        pygame.draw.rect(roof_layer, (43, 53, 65, int(roof_alpha)),
+                         (gx, TRAIN_TOP - 42, CARRIAGE_GAP, 50))
+        pygame.draw.rect(roof_layer, (132, 143, 151, int(roof_alpha)),
+                         (gx, TRAIN_TOP - 42, CARRIAGE_GAP, 7))
+    screen.blit(roof_layer, (0, 0))
+
 
 def main():
     pygame.init()
@@ -243,6 +299,7 @@ def main():
     font = pygame.font.Font(None, 25)
     small = pygame.font.Font(None, 19)
     sprites = load_sprites()
+    world_assets = load_world_assets()
     player = pygame.Vector2(0, (TRAIN_TOP + TRAIN_BOTTOM) / 2)
     facing = "down"
     held_directions = []
@@ -344,7 +401,7 @@ def main():
         roof_alpha += (roof_target - roof_alpha) * min(1.0, dt * 5.5)
         if abs(roof_target - roof_alpha) < 0.5:
             roof_alpha = roof_target
-        draw_train(screen, camera_x, light_level, roof_alpha, elapsed)
+        draw_train(screen, camera_x, light_level, elapsed, world_assets)
         if outside_gap:
             for fx, fy, drift, fall, radius in snow_particles:
                 sx, sy = round(fx - camera_x), round(fy)
@@ -358,6 +415,10 @@ def main():
         rendered = pygame.transform.scale(frame, (PLAYER_SIZE, PLAYER_SIZE))
         rect = rendered.get_rect(midbottom=(WIDTH // 2, round(player.y + 18 + bump_offset)))
         screen.blit(rendered, rect)
+        # The roof is deliberately drawn after Kriko, covering him when he is
+        # outside on top of a carriage. Its alpha eases during entry/exit.
+        if roof_alpha > 0:
+            draw_train_roof(screen, camera_x, roof_alpha, world_assets)
 
         screen.blit(font.render("LAST STOP  |  TRAIN TEST", True, (238, 238, 244)), (22, 18))
         screen.blit(small.render("WASD / Arrows: move   SHIFT: sprint   ESC: quit", True, (220, 225, 232)), (22, 47))
