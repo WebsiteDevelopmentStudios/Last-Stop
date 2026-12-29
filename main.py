@@ -262,7 +262,9 @@ def main():
             snow_spawn_timer -= dt
             while snow_spawn_timer <= 0:
                 snow_spawn_timer += random.uniform(0.025, 0.075)
-                snow_particles.append([player.x + random.uniform(-WIDTH * 0.65, WIDTH * 0.65),
+                gap_left = carriage_index(player.x) * CARRIAGE_PITCH + CARRIAGE_WIDTH
+                gap_right = gap_left + CARRIAGE_GAP
+                snow_particles.append([random.uniform(gap_left + 3, gap_right - 3),
                                        random.uniform(TRAIN_TOP - 30, TRAIN_BOTTOM + 30),
                                        random.uniform(-22, 22), random.uniform(55, 115),
                                        random.uniform(1.5, 3.2)])
@@ -270,7 +272,7 @@ def main():
                 flake[0] += flake[2] * dt
                 flake[1] += flake[3] * dt
             snow_particles = [p for p in snow_particles if p[1] < TRAIN_BOTTOM + 40
-                              and abs(p[0] - player.x) < WIDTH]
+                              and gap_left <= p[0] <= gap_right]
         else:
             snow_spawn_timer = 0.0
             snow_particles.clear()
