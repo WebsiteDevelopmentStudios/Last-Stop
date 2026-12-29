@@ -173,111 +173,36 @@ def draw_forest_window(screen, rect, elapsed, world_assets):
 
 
 def draw_train(screen, camera_x, light_level, elapsed, world_assets):
-    screen.fill((22, 28, 37))
+    # Use the user's two 100x100 train sprites as the actual carriage artwork.
+    # Nearest-neighbour scaling preserves the pixel grid. Each carriage is
+    # assembled from two 200px tiles; the sprite's own rails/couplers remain
+    # part of the artwork instead of being redrawn as generic geometry.
+    screen.fill((10, 17, 25))
+    frame = world_assets["train_frames"][int(elapsed * 4.0) % 2]
+    tile = pygame.transform.scale(frame, (200, 200))
     first = math.floor(camera_x / CARRIAGE_PITCH) - 1
     last = math.floor((camera_x + WIDTH) / CARRIAGE_PITCH) + 1
 
     for index in range(first, last + 1):
         world_left = index * CARRIAGE_PITCH
         x = round(world_left - camera_x)
-        gap_x = x + CARRIAGE_WIDTH
+        # Dark connector gap is left clear between the user's carriage tiles.
+        pygame.draw.rect(screen, (10, 17, 25),
+                         (x + CARRIAGE_WIDTH, TRAIN_TOP, CARRIAGE_GAP,
+                          TRAIN_BOTTOM - TRAIN_TOP))
+        screen.blit(tile, (x, TRAIN_TOP))
+        screen.blit(tile, (x + 200, TRAIN_TOP))
 
-        # Dark open gap between separate cars, with a real gangway bridge.
-        pygame.draw.rect(screen, (10, 17, 25), (gap_x, 0, CARRIAGE_GAP, HEIGHT))
-        pygame.draw.rect(screen, (61, 67, 72), (gap_x + 7, TRAIN_TOP + 62, CARRIAGE_GAP - 14, TRAIN_BOTTOM - TRAIN_TOP - 124))
-        pygame.draw.rect(screen, (123, 103, 82), (gap_x + 10, TRAIN_TOP + 65, CARRIAGE_GAP - 20, TRAIN_BOTTOM - TRAIN_TOP - 130))
-        # Accordion connector sides and metal handrails.
-        for fold_x in range(gap_x + 8, gap_x + CARRIAGE_GAP - 5, 8):
-            pygame.draw.line(screen, (75, 87, 98), (fold_x, TRAIN_TOP + 5), (fold_x, TRAIN_BOTTOM - 5), 2)
-        pygame.draw.line(screen, (160, 169, 174), (gap_x + 7, TRAIN_TOP + 63), (gap_x + 7, TRAIN_BOTTOM - 63), 3)
-        pygame.draw.line(screen, (160, 169, 174), (gap_x + CARRIAGE_GAP - 7, TRAIN_TOP + 63), (gap_x + CARRIAGE_GAP - 7, TRAIN_BOTTOM - 63), 3)
-        pygame.draw.rect(screen, (31, 38, 46), (gap_x + 12, TRAIN_BOTTOM - 62, CARRIAGE_GAP - 24, 9))
-        pygame.draw.rect(screen, (115, 125, 132), (gap_x + 16, TRAIN_BOTTOM - 53, CARRIAGE_GAP - 32, 4))
-
-        # Shorter carriage body.
-        pygame.draw.rect(screen, (44, 49, 59), (x, 0, CARRIAGE_WIDTH, HEIGHT))
-        pygame.draw.rect(screen, (122, 91, 69), (x + 6, TRAIN_TOP, CARRIAGE_WIDTH - 12, TRAIN_BOTTOM - TRAIN_TOP))
-        pygame.draw.rect(screen, (166, 119, 83), (x + 11, TRAIN_TOP + 7, CARRIAGE_WIDTH - 22, TRAIN_BOTTOM - TRAIN_TOP - 14))
-        for py in range(TRAIN_TOP + 14, TRAIN_BOTTOM - 8, 12):
-            pygame.draw.line(screen, (151, 105, 75), (x + 12, py), (x + CARRIAGE_WIDTH - 12, py), 1)
-        for px in range(x + 16, x + CARRIAGE_WIDTH - 12, 18):
-            pygame.draw.line(screen, (158, 111, 79), (px, TRAIN_TOP + 9), (px, TRAIN_BOTTOM - 9), 1)
-
-        # Compact roof and undercarriage.
-        pygame.draw.rect(screen, (58, 66, 77), (x, 0, CARRIAGE_WIDTH, TRAIN_TOP))
-        pygame.draw.rect(screen, (58, 66, 77), (x, TRAIN_BOTTOM, CARRIAGE_WIDTH, HEIGHT - TRAIN_BOTTOM))
-        pygame.draw.rect(screen, (117, 125, 132), (x, TRAIN_TOP - 7, CARRIAGE_WIDTH, 10))
-        pygame.draw.rect(screen, (117, 125, 132), (x, TRAIN_BOTTOM - 3, CARRIAGE_WIDTH, 10))
-
-        # Snowy forest visible through windows even while Kriko is inside.
-        window_rects = []
-        for wx in (x + 18, x + 150, x + 282):
-            for wy in (91, 489):
-                outer = pygame.Rect(wx, wy, 112, 52)
-                inner = outer.inflate(-10, -8)
-                pygame.draw.rect(screen, (27, 34, 44), outer, border_radius=5)
-                draw_forest_window(screen, inner, elapsed, world_assets)
-                window_rects.append(inner)
-                pygame.draw.rect(screen, (37, 49, 57), outer, 4, border_radius=5)
-                pygame.draw.line(screen, (151, 177, 185), (wx + 56, wy + 5), (wx + 56, wy + 47), 2)
-
-        # Smaller seats tucked against the walls, leaving a wide central aisle.
-        for sy in (TRAIN_TOP + 15, TRAIN_BOTTOM - 43):
-            for sx in (x + 30, x + 240):
-                pygame.draw.rect(screen, (54, 34, 39), (sx - 3, sy - 3, 112, 35), border_radius=6)
-                pygame.draw.rect(screen, (36, 91, 91), (sx, sy, 106, 29), border_radius=4)
-                pygame.draw.rect(screen, (54, 132, 124), (sx + 4, sy + 4, 98, 20), border_radius=3)
-                pygame.draw.line(screen, (111, 173, 157), (sx + 10, sy + 6), (sx + 96, sy + 6), 2)
-
-        lamp = (255, int(205 * light_level), int(145 * light_level))
-        for lx in (x + 88, x + 298):
-            pygame.draw.rect(screen, (63, 48, 39), (lx - 3, TRAIN_TOP - 16, 56, 12), border_radius=5)
-            pygame.draw.rect(screen, lamp, (lx, TRAIN_TOP - 14, 50, 7), border_radius=4)
-
-        # End frames leave a central passage into the gangway.
-        door_top, door_bottom = TRAIN_TOP + 66, TRAIN_TOP + 134
-        for edge_x in (x, x + CARRIAGE_WIDTH - 8):
-            pygame.draw.rect(screen, (34, 40, 49), (edge_x, TRAIN_TOP, 16, TRAIN_BOTTOM - TRAIN_TOP))
-            pygame.draw.rect(screen, (136, 125, 112), (edge_x + 4, TRAIN_TOP, 4, TRAIN_BOTTOM - TRAIN_TOP))
-            pygame.draw.rect(screen, (10, 17, 25), (edge_x - 1, door_top, 18, door_bottom - door_top))
-
-    # The two supplied 100x100 frames are the animated TRAIN exterior,
-    # not railway track tiles. Repeat them edge-to-edge at a consistent
-    # 100px footprint so the carriage artwork and couplers stay aligned.
-    train_frame = world_assets["train_frames"][int(elapsed * 4.0) % 2]
-    train_tile = pygame.transform.scale(train_frame, (100, 100))
-    train_y = 520
-    train_shift = (elapsed * 150.0) % 100.0
-    pygame.draw.rect(screen, (25, 30, 38), (0, train_y, WIDTH, 120))
-    for tile_index in range(-1, WIDTH // 100 + 2):
-        tile_x = round(tile_index * 100 - train_shift)
-        screen.blit(train_tile, (tile_x, train_y))
-
-    # Actual railway stays separate underneath the train artwork.
-    rail_y = 622
-    pygame.draw.rect(screen, (34, 38, 44), (0, rail_y - 8, WIDTH, HEIGHT - rail_y + 8))
-    sleeper_shift = (elapsed * 150.0) % 58.0
-    for sleeper_index in range(-1, WIDTH // 58 + 2):
-        sx = round(sleeper_index * 58 - sleeper_shift)
-        pygame.draw.rect(screen, (91, 66, 48), (sx, rail_y - 4, 30, 14), border_radius=2)
-    pygame.draw.line(screen, (157, 166, 173), (0, rail_y), (WIDTH, rail_y), 3)
-    pygame.draw.line(screen, (157, 166, 173), (0, rail_y + 9), (WIDTH, rail_y + 9), 3)
-
-    # Snow outside the train remains visible through every window.
-    snow_layer = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
-    for index in range(first, last + 1):
-        x = round(index * CARRIAGE_PITCH - camera_x)
-        for wx in (x + 18, x + 150, x + 282):
-            for wy in (91, 489):
-                clip = pygame.Rect(wx + 5, wy + 4, 102, 44)
-                snow_layer.set_clip(clip)
-                for flake in range(9):
-                    seed = index * 101 + wx * 3 + wy * 7 + flake * 29
-                    fx = int(wx + 8 + ((seed * 17 + elapsed * (24 + flake)) % 96))
-                    fy = int(wy + 5 + ((seed * 11 + elapsed * (32 + flake * 2)) % 40))
-                    pygame.draw.circle(snow_layer, (232, 241, 249, 220), (fx, fy), 1 + (flake % 2))
-                snow_layer.set_clip(None)
-    screen.blit(snow_layer, (0, 0))
+    # Snow remains visible in the exposed connector gap while Kriko is outside.
+    if is_outside_gap(camera_x + WIDTH / 2):
+        snow_layer = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+        for index in range(first, last + 1):
+            gap_x = round(index * CARRIAGE_PITCH + CARRIAGE_WIDTH - camera_x)
+            for flake in range(10):
+                fx = gap_x + 8 + ((flake * 13 + int(elapsed * (20 + flake))) % max(1, CARRIAGE_GAP - 16))
+                fy = TRAIN_TOP + ((flake * 29 + int(elapsed * (28 + flake * 2))) % (TRAIN_BOTTOM - TRAIN_TOP))
+                pygame.draw.circle(snow_layer, (232, 241, 249, 220), (fx, fy), 1 + flake % 2)
+        screen.blit(snow_layer, (0, 0))
 
     shade = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
     shade.fill((5, 8, 14, int(30 + (1.0 - light_level) * 105)))
