@@ -110,11 +110,14 @@ def obstacles_near(x):
     last = math.floor((x + WIDTH) / CARRIAGE_PITCH) + 1
     for index in range(first, last + 1):
         left = index * CARRIAGE_PITCH
-        # Seat collision zones follow the enlarged two-row carriage artwork.
-        obstacles.append(pygame.Rect(left + 18, TRAIN_TOP + 12, CARRIAGE_WIDTH - 36, 48))
-        obstacles.append(pygame.Rect(left + 18, TRAIN_TOP + 92, CARRIAGE_WIDTH - 36, 48))
-        doorway_top = TRAIN_TOP + 66
-        doorway_bottom = TRAIN_TOP + 134
+        # Keep a clear center aisle so Kriko can pass through the carriage doors.
+        # Seat collision zones stop above and below this doorway corridor.
+        aisle_top = TRAIN_TOP + 74
+        aisle_bottom = TRAIN_TOP + 140
+        obstacles.append(pygame.Rect(left + 18, TRAIN_TOP + 12, CARRIAGE_WIDTH - 36, 62))
+        obstacles.append(pygame.Rect(left + 18, aisle_bottom, CARRIAGE_WIDTH - 36, TRAIN_BOTTOM - aisle_bottom))
+        doorway_top = aisle_top
+        doorway_bottom = aisle_bottom
         for edge_x in (left - 8, left + CARRIAGE_WIDTH - 8):
             obstacles.append(pygame.Rect(edge_x, TRAIN_TOP, 16, doorway_top - TRAIN_TOP))
             obstacles.append(pygame.Rect(edge_x, doorway_bottom, 16, TRAIN_BOTTOM - doorway_bottom))
