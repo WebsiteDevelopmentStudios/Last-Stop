@@ -15,7 +15,7 @@ TRAIN_TOP = 220
 TRAIN_BOTTOM = 420
 PLAYER_MIN_Y = TRAIN_TOP + 30
 PLAYER_MAX_Y = TRAIN_BOTTOM - 26
-CARRIAGE_WIDTH = 600
+CARRIAGE_WIDTH = 1000
 CARRIAGE_GAP = 76
 CARRIAGE_PITCH = CARRIAGE_WIDTH + CARRIAGE_GAP
 PLAYER_HIT_W = 28
@@ -182,7 +182,7 @@ def draw_world_background(screen, camera_x, elapsed, world_assets):
     screen.blit(sky, (0, 0))
 
     # Fill the bottom of the scene with a continuous grass landscape.
-    ground_top = 430
+    ground_top = 400
     grass_tile = pygame.transform.scale(world_assets["grass"], (256, 256))
     for row_y in range(ground_top, HEIGHT, 256):
         for col_x in range(-256, WIDTH + 256, 256):
@@ -234,11 +234,23 @@ def draw_train(screen, camera_x, light_level, elapsed, world_assets):
         x = round(index * CARRIAGE_PITCH - camera_x)
         screen.blit(carriage, (x, sprite_y))
 
-    # Clear the inter-carriage connector gap without drawing over the bodies.
+    # Draw a visible metal knuckle coupler between adjacent carriages.
+    # No black placeholder rectangles: the connector is built from steel
+    # plates, a central drawbar, and rounded knuckle shapes.
     for index in range(first, last + 1):
         gap_x = round(index * CARRIAGE_PITCH + CARRIAGE_WIDTH - camera_x)
-        pygame.draw.rect(screen, (10, 17, 25),
-                         (gap_x, TRAIN_TOP - 4, CARRIAGE_GAP, TRAIN_BOTTOM - TRAIN_TOP + 8))
+        cy = TRAIN_TOP + (TRAIN_BOTTOM - TRAIN_TOP) // 2
+        steel = (105, 111, 116)
+        steel_light = (174, 180, 184)
+        steel_dark = (48, 54, 59)
+        pygame.draw.rect(screen, steel_dark, (gap_x - 3, cy - 20, CARRIAGE_GAP + 6, 40), border_radius=7)
+        pygame.draw.rect(screen, steel, (gap_x + 4, cy - 13, CARRIAGE_GAP - 8, 26), border_radius=8)
+        pygame.draw.rect(screen, steel_light, (gap_x + 10, cy - 8, CARRIAGE_GAP - 20, 8), border_radius=4)
+        pygame.draw.circle(screen, steel_dark, (gap_x + 13, cy), 17)
+        pygame.draw.circle(screen, steel, (gap_x + 13, cy), 11)
+        pygame.draw.circle(screen, steel_dark, (gap_x + CARRIAGE_GAP - 13, cy), 17)
+        pygame.draw.circle(screen, steel, (gap_x + CARRIAGE_GAP - 13, cy), 11)
+        pygame.draw.circle(screen, steel_light, (gap_x + CARRIAGE_GAP // 2, cy), 8)
 
     # Snow remains visible only in the exposed gap between carriages.
     if is_outside_gap(camera_x + WIDTH / 2):
