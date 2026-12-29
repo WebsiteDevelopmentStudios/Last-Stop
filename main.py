@@ -77,7 +77,7 @@ def load_world_assets():
         "bushes": atlas_cells(bushes_atlas, 9, 4),
         "rocks": atlas_cells(rocks_atlas, 6, 6),
         "roof": load_image(os.path.join("assets", "train", "Train+lidversion.png")),
-        "track_frames": [
+        "train_frames": [
             load_image(os.path.join("assets", "train", "Train+tracks1.png")),
             load_image(os.path.join("assets", "train", "Train+tracks2.png")),
         ],
@@ -241,16 +241,27 @@ def draw_train(screen, camera_x, light_level, elapsed, world_assets):
             pygame.draw.rect(screen, (136, 125, 112), (edge_x + 4, TRAIN_TOP, 4, TRAIN_BOTTOM - TRAIN_TOP))
             pygame.draw.rect(screen, (10, 17, 25), (edge_x - 1, door_top, 18, door_bottom - door_top))
 
-    # Seamless 100px track tiles: both supplied frames share the same tile
-    # footprint, so switching frames never shifts the rail alignment.
-    track_frame = world_assets["track_frames"][int(elapsed * 4.0) % 2]
-    track_tile = pygame.transform.scale(track_frame, (100, 100))
-    track_y = 520
-    track_shift = (elapsed * 150.0) % 100.0
-    pygame.draw.rect(screen, (25, 30, 38), (0, track_y, WIDTH, 120))
+    # The two supplied 100x100 frames are the animated TRAIN exterior,
+    # not railway track tiles. Repeat them edge-to-edge at a consistent
+    # 100px footprint so the carriage artwork and couplers stay aligned.
+    train_frame = world_assets["train_frames"][int(elapsed * 4.0) % 2]
+    train_tile = pygame.transform.scale(train_frame, (100, 100))
+    train_y = 520
+    train_shift = (elapsed * 150.0) % 100.0
+    pygame.draw.rect(screen, (25, 30, 38), (0, train_y, WIDTH, 120))
     for tile_index in range(-1, WIDTH // 100 + 2):
-        tile_x = round(tile_index * 100 - track_shift)
-        screen.blit(track_tile, (tile_x, track_y))
+        tile_x = round(tile_index * 100 - train_shift)
+        screen.blit(train_tile, (tile_x, train_y))
+
+    # Actual railway stays separate underneath the train artwork.
+    rail_y = 622
+    pygame.draw.rect(screen, (34, 38, 44), (0, rail_y - 8, WIDTH, HEIGHT - rail_y + 8))
+    sleeper_shift = (elapsed * 150.0) % 58.0
+    for sleeper_index in range(-1, WIDTH // 58 + 2):
+        sx = round(sleeper_index * 58 - sleeper_shift)
+        pygame.draw.rect(screen, (91, 66, 48), (sx, rail_y - 4, 30, 14), border_radius=2)
+    pygame.draw.line(screen, (157, 166, 173), (0, rail_y), (WIDTH, rail_y), 3)
+    pygame.draw.line(screen, (157, 166, 173), (0, rail_y + 9), (WIDTH, rail_y + 9), 3)
 
     # Snow outside the train remains visible through every window.
     snow_layer = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
