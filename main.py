@@ -15,7 +15,7 @@ TRAIN_TOP = 220
 TRAIN_BOTTOM = 420
 PLAYER_MIN_Y = TRAIN_TOP + 30
 PLAYER_MAX_Y = TRAIN_BOTTOM - 26
-CARRIAGE_WIDTH = 400
+CARRIAGE_WIDTH = 450
 CARRIAGE_GAP = 76
 CARRIAGE_PITCH = CARRIAGE_WIDTH + CARRIAGE_GAP
 PLAYER_HIT_W = 28
@@ -183,7 +183,7 @@ def draw_train(screen, camera_x, light_level, elapsed, world_assets):
 
     # The artwork's transparent 100x100 canvas centers the train vertically.
     # This offset enlarges the visible body to fill the carriage interior.
-    sprite_y = TRAIN_TOP - 120
+    sprite_y = TRAIN_TOP - round(CARRIAGE_WIDTH * 0.30)
     for index in range(first, last + 1):
         x = round(index * CARRIAGE_PITCH - camera_x)
         screen.blit(carriage, (x, sprite_y))
@@ -214,17 +214,19 @@ def draw_train_roof(screen, camera_x, roof_alpha, world_assets):
         return
     first = math.floor(camera_x / CARRIAGE_PITCH) - 1
     last = math.floor((camera_x + WIDTH) / CARRIAGE_PITCH) + 1
-    roof_layer = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
-    roof_sprite = pygame.transform.scale(world_assets["roof"], (CARRIAGE_WIDTH, TRAIN_TOP))
+
+    # Roof artwork uses the exact same 100x100 canvas, scale, and placement
+    # as the carriage frame. This puts it directly over the seats and floor,
+    # while leaving anything outside the carriage (including the tracks) clear.
+    roof_sprite = pygame.transform.scale(
+        world_assets["roof"], (CARRIAGE_WIDTH, CARRIAGE_WIDTH)
+    )
     roof_sprite.set_alpha(int(roof_alpha))
+    sprite_y = TRAIN_TOP - round(CARRIAGE_WIDTH * 0.30)
+    roof_layer = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
     for index in range(first, last + 1):
         x = round(index * CARRIAGE_PITCH - camera_x)
-        roof_layer.blit(roof_sprite, (x, 0))
-        gx = x + CARRIAGE_WIDTH
-        pygame.draw.rect(roof_layer, (43, 53, 65, int(roof_alpha)),
-                         (gx, TRAIN_TOP - 42, CARRIAGE_GAP, 50))
-        pygame.draw.rect(roof_layer, (132, 143, 151, int(roof_alpha)),
-                         (gx, TRAIN_TOP - 42, CARRIAGE_GAP, 7))
+        roof_layer.blit(roof_sprite, (x, sprite_y))
     screen.blit(roof_layer, (0, 0))
 
 
