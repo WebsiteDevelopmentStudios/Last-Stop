@@ -182,7 +182,7 @@ def draw_world_background(screen, camera_x, elapsed, world_assets):
     screen.blit(sky, (0, 0))
 
     # Fill the bottom of the scene with a continuous grass landscape.
-    ground_top = 400
+    ground_top = TRAIN_TOP + 90
     grass_tile = pygame.transform.scale(world_assets["grass"], (256, 256))
     for row_y in range(ground_top, HEIGHT, 256):
         for col_x in range(-256, WIDTH + 256, 256):
