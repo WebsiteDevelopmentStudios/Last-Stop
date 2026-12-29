@@ -172,10 +172,39 @@ def draw_forest_window(screen, rect, elapsed, world_assets):
     pygame.draw.rect(screen, (148, 177, 166), rect, 2)
 
 
+def draw_world_background(screen, camera_x, elapsed, world_assets):
+    # Paint the world FIRST. The train PNGs have transparent areas, so this
+    # sky and scenery remain visible through the carriage windows and gaps.
+    sky = pygame.transform.scale(world_assets["sky"], (WIDTH, HEIGHT))
+    screen.blit(sky, (0, 0))
+
+    # Independent time-based parallax layers: scenery keeps moving while
+    # Kriko is idle and never follows his animation state.
+    tree_shift = (elapsed * 13.0) % 190.0
+    bush_shift = (elapsed * 34.0) % 145.0
+    rock_shift = (elapsed * 52.0) % 105.0
+
+    # Distant trees sit behind the carriage silhouette.
+    for i in range(-2, 9):
+        x = i * 105 - tree_shift
+        tree = fit_sprite(world_assets["trees"][(i + 24) % len(world_assets["trees"])], 92, 108)
+        screen.blit(tree, (round(x), 100 - tree.get_height()))
+
+    # Bushes and rocks form a closer, faster-moving foreground layer.
+    for i in range(-3, 12):
+        x = i * 78 - bush_shift
+        bush = fit_sprite(world_assets["bushes"][(i + 30) % len(world_assets["bushes"])], 66, 52)
+        screen.blit(bush, (round(x), 405 - bush.get_height()))
+
+    for i in range(-3, 14):
+        x = i * 61 - rock_shift
+        rock = fit_sprite(world_assets["rocks"][(i + 18) % len(world_assets["rocks"])], 42, 30)
+        screen.blit(rock, (round(x), 510 - rock.get_height()))
+
+
 def draw_train(screen, camera_x, light_level, elapsed, world_assets):
     # The two 100x100 files are animation frames of ONE complete carriage.
     # Alternate them at 4 FPS; do not place both side-by-side.
-    screen.fill((10, 17, 25))
     frame = world_assets["train_frames"][int(elapsed * 4.0) % 2]
     carriage = pygame.transform.scale(frame, (CARRIAGE_WIDTH, CARRIAGE_WIDTH))
     first = math.floor(camera_x / CARRIAGE_PITCH) - 1
@@ -340,6 +369,7 @@ def main():
         roof_alpha += (roof_target - roof_alpha) * min(1.0, dt * 5.5)
         if abs(roof_target - roof_alpha) < 0.5:
             roof_alpha = roof_target
+        draw_world_background(screen, camera_x, elapsed, world_assets)
         draw_train(screen, camera_x, light_level, elapsed, world_assets)
         if outside_gap:
             for fx, fy, drift, fall, radius in snow_particles:
