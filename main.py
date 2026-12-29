@@ -15,7 +15,7 @@ TRAIN_TOP = 220
 TRAIN_BOTTOM = 420
 PLAYER_MIN_Y = TRAIN_TOP + 30
 PLAYER_MAX_Y = TRAIN_BOTTOM - 26
-CARRIAGE_WIDTH = 420
+CARRIAGE_WIDTH = 400
 CARRIAGE_GAP = 76
 CARRIAGE_PITCH = CARRIAGE_WIDTH + CARRIAGE_GAP
 PLAYER_HIT_W = 28
@@ -108,9 +108,9 @@ def obstacles_near(x):
     last = math.floor((x + WIDTH) / CARRIAGE_PITCH) + 1
     for index in range(first, last + 1):
         left = index * CARRIAGE_PITCH
-        for sx in (left + 42, left + 252):
-            obstacles.append(pygame.Rect(sx, TRAIN_TOP + 18, 108, 34))
-            obstacles.append(pygame.Rect(sx, TRAIN_BOTTOM - 48, 108, 34))
+        # Seat collision zones follow the enlarged two-row carriage artwork.
+        obstacles.append(pygame.Rect(left + 18, TRAIN_TOP + 12, CARRIAGE_WIDTH - 36, 48))
+        obstacles.append(pygame.Rect(left + 18, TRAIN_TOP + 92, CARRIAGE_WIDTH - 36, 48))
         doorway_top = TRAIN_TOP + 66
         doorway_bottom = TRAIN_TOP + 134
         for edge_x in (left - 8, left + CARRIAGE_WIDTH - 8):
@@ -173,27 +173,28 @@ def draw_forest_window(screen, rect, elapsed, world_assets):
 
 
 def draw_train(screen, camera_x, light_level, elapsed, world_assets):
-    # Use the user's two 100x100 train sprites as the actual carriage artwork.
-    # Nearest-neighbour scaling preserves the pixel grid. Each carriage is
-    # assembled from two 200px tiles; the sprite's own rails/couplers remain
-    # part of the artwork instead of being redrawn as generic geometry.
+    # The two 100x100 files are animation frames of ONE complete carriage.
+    # Alternate them at 4 FPS; do not place both side-by-side.
     screen.fill((10, 17, 25))
     frame = world_assets["train_frames"][int(elapsed * 4.0) % 2]
-    tile = pygame.transform.scale(frame, (200, 200))
+    carriage = pygame.transform.scale(frame, (CARRIAGE_WIDTH, CARRIAGE_WIDTH))
     first = math.floor(camera_x / CARRIAGE_PITCH) - 1
     last = math.floor((camera_x + WIDTH) / CARRIAGE_PITCH) + 1
 
+    # The artwork's transparent 100x100 canvas centers the train vertically.
+    # This offset enlarges the visible body to fill the carriage interior.
+    sprite_y = TRAIN_TOP - 120
     for index in range(first, last + 1):
-        world_left = index * CARRIAGE_PITCH
-        x = round(world_left - camera_x)
-        # Dark connector gap is left clear between the user's carriage tiles.
-        pygame.draw.rect(screen, (10, 17, 25),
-                         (x + CARRIAGE_WIDTH, TRAIN_TOP, CARRIAGE_GAP,
-                          TRAIN_BOTTOM - TRAIN_TOP))
-        screen.blit(tile, (x, TRAIN_TOP))
-        screen.blit(tile, (x + 200, TRAIN_TOP))
+        x = round(index * CARRIAGE_PITCH - camera_x)
+        screen.blit(carriage, (x, sprite_y))
 
-    # Snow remains visible in the exposed connector gap while Kriko is outside.
+    # Clear the inter-carriage connector gap without drawing over the bodies.
+    for index in range(first, last + 1):
+        gap_x = round(index * CARRIAGE_PITCH + CARRIAGE_WIDTH - camera_x)
+        pygame.draw.rect(screen, (10, 17, 25),
+                         (gap_x, TRAIN_TOP - 4, CARRIAGE_GAP, TRAIN_BOTTOM - TRAIN_TOP + 8))
+
+    # Snow remains visible only in the exposed gap between carriages.
     if is_outside_gap(camera_x + WIDTH / 2):
         snow_layer = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
         for index in range(first, last + 1):
