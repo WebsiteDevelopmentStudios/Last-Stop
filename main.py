@@ -4,10 +4,12 @@ import pygame
 
 WIDTH, HEIGHT = 960, 640
 FPS = 60
-MOVE_SPEED = 190
-SCALE = 2
-# Each step of the walk cycle: walk 1 -> idle -> walk 2 -> idle.
+WALK_SPEED = 110
+SPRINT_SPEED = 190
+SCALE = 1  # Native 64x64 sprite size.
+# Normal walk cycle is 4 FPS; sprint adds 1 FPS.
 ANIMATION_STEP = 0.25
+SPRINT_ANIMATION_STEP = 0.20
 
 def resource_path(relative):
     base = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
@@ -74,11 +76,15 @@ def main():
 
         direction_name = KEY_DIRECTIONS[held_directions[-1]] if held_directions else None
         moving = direction_name is not None
+        keys = pygame.key.get_pressed()
+        sprinting = keys[pygame.K_LSHIFT] or keys[pygame.K_RSHIFT]
+        move_speed = SPRINT_SPEED if sprinting else WALK_SPEED
+        animation_step = SPRINT_ANIMATION_STEP if sprinting else ANIMATION_STEP
 
         if moving:
             facing = direction_name
             if facing == "left":
-                player.x -= MOVE_SPEED * dt
+                player.x -= move_speed * dt
             elif facing == "right":
                 player.x += MOVE_SPEED * dt
             elif facing == "up":
@@ -87,8 +93,8 @@ def main():
                 player.y += MOVE_SPEED * dt
 
             anim_time += dt
-            while anim_time >= ANIMATION_STEP:
-                anim_time -= ANIMATION_STEP
+            while anim_time >= animation_step:
+                anim_time -= animation_step
                 anim_step = (anim_step + 1) % 4
         else:
             # Stop on the directional idle sprite and restart the walk cycle cleanly.
@@ -111,13 +117,13 @@ def main():
         else:
             frame = sprites[facing]["idle"]
 
-        rendered = pygame.transform.scale(frame, (64 * SCALE, 64 * SCALE))
+        rendered = pygame.transform.scale(frame, (64, 64))
         rect = rendered.get_rect(midbottom=(round(player.x), round(player.y + 18)))
         screen.blit(rendered, rect)
 
         screen.blit(font.render("KR I K O  |  MOVEMENT TEST", True, (224, 224, 235)), (22, 18))
-        screen.blit(small.render("WASD / Arrow keys: move     ESC: quit", True, (165, 174, 192)), (22, 47))
-        state = f"Facing: {facing.upper()}   Animation: {'WALK' if moving else 'IDLE'}"
+        screen.blit(small.render("WASD / Arrows: move   SHIFT: sprint   ESC: quit", True, (165, 174, 192)), (22, 47))
+        state = f"Facing: {facing.upper()}   Animation: {'SPRINT' if moving and sprinting else ('WALK' if moving else 'IDLE')}"
         screen.blit(small.render(state, True, (165, 174, 192)), (22, HEIGHT - 30))
         pygame.display.flip()
 
