@@ -67,17 +67,31 @@ def load_world_assets():
     def load_image(path):
         return pygame.image.load(resource_path(path)).convert_alpha()
 
+    def load_image_folder(folder):
+        folder_path = resource_path(os.path.join("assets", "environment", folder))
+        filenames = [
+            name for name in os.listdir(folder_path)
+            if name.lower().endswith((".png", ".jpg", ".jpeg"))
+        ]
+        # Assets are named "Tree (1).jpg", "Bush (2).jpg", etc.
+        # Sort by their embedded number so every image is loaded once,
+        # in a stable sequence, without slicing or cropping it into atlas cells.
+        filenames.sort(key=lambda name: int("".join(
+            character for character in name if character.isdigit()
+        ) or 0))
+        return [
+            pygame.image.load(os.path.join(folder_path, name)).convert_alpha()
+            for name in filenames
+        ]
+
     sky = pygame.image.load(resource_path(os.path.join("assets", "skybox", "sky.jpg"))).convert()
     grass = pygame.image.load(resource_path(os.path.join("assets", "environment", "grass", "grass.jpg"))).convert()
-    trees_atlas = load_image(os.path.join("assets", "environment", "trees", "trees.png"))
-    bushes_atlas = load_image(os.path.join("assets", "environment", "bushes", "bush.png"))
-    rocks_atlas = load_image(os.path.join("assets", "environment", "rocks", "rocks.png"))
     return {
         "sky": sky,
         "grass": grass,
-        "trees": atlas_cells(trees_atlas, 4, 3),
-        "bushes": atlas_cells(bushes_atlas, 9, 4),
-        "rocks": atlas_cells(rocks_atlas, 6, 6),
+        "trees": load_image_folder("trees"),
+        "bushes": load_image_folder("bushes"),
+        "rocks": load_image_folder("rocks"),
         "roof": load_image(os.path.join("assets", "train", "Train+lidversion.png")),
         "train_frames": [
             load_image(os.path.join("assets", "train", "Train+tracks1.png")),
