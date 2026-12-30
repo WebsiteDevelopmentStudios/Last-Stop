@@ -113,25 +113,25 @@ def obstacles_near(x):
     last = math.floor((x + WIDTH) / CARRIAGE_PITCH) + 1
     for index in range(first, last + 1):
         left = index * CARRIAGE_PITCH
-        # Only the solid end walls block movement. The carriage interior
-        # (including both seat rows and the lower half) remains walkable.
-        doorway_top = TRAIN_TOP
-        doorway_bottom = TRAIN_BOTTOM
-        for edge_x in (left - 8, left + CARRIAGE_WIDTH - 8):
-            obstacles.append(pygame.Rect(edge_x, TRAIN_TOP - 80, 16, 80))
-            obstacles.append(pygame.Rect(edge_x, TRAIN_BOTTOM, 16, 80))
+        # Upper seat row is solid; the lower aisle remains walkable.
+        obstacles.append(pygame.Rect(left + 55, TRAIN_TOP + 8, CARRIAGE_WIDTH - 110, 68))
     return obstacles
 
 def move_player(player, dx, dy):
-    # The carriage floor is a continuous walkable platform. Clamp the player's
-    # feet inside its top/bottom boundaries, including across the coupler joins.
-    # This keeps the lower half accessible while preventing falls off the train.
+    # Resolve movement on each axis so Kriko can walk around seat edges.
+    old_x = player.x
     player.x += dx
+    hit = player_hitbox(player)
+    if any(hit.colliderect(obstacle) for obstacle in obstacles_near(player.x)):
+        player.x = old_x
+    old_y = player.y
     player.y += dy
     min_y = TRAIN_TOP + PLAYER_HIT_H / 2 + 2
     max_y = TRAIN_BOTTOM - PLAYER_HIT_H / 2 - 2
     player.y = max(min_y, min(max_y, player.y))
-
+    hit = player_hitbox(player)
+    if any(hit.colliderect(obstacle) for obstacle in obstacles_near(player.x)):
+        player.y = old_y
 
 def draw_forest_window(screen, rect, elapsed, world_assets):
     # The supplied sky image is the distant backdrop; the sprite atlases sit in
@@ -180,7 +180,7 @@ def draw_world_background(screen, camera_x, elapsed, world_assets):
     tree_shift = (elapsed * 13.0) % 300.0
     for i in range(-1, 7):
         x = i * 300 - tree_shift
-        tree = fit_sprite(world_assets["trees"][(i + 24) % len(world_assets["trees"])], 150, 170)
+        tree = fit_sprite(world_assets["trees"][(i + 24) % len(world_assets["trees"])], 230, 250)
         screen.blit(tree, (round(x), ground_top - tree.get_height()))
 
     # Bushes form a low, sparse line near the grass edge.
@@ -190,8 +190,8 @@ def draw_world_background(screen, camera_x, elapsed, world_assets):
         x = (base_x - bush_shift) % (WIDTH + 300) - 150
         bush = world_assets["bushes"][(i * 3 + 5) % len(world_assets["bushes"])]
         bw, bh = bush.get_size()
-        target_w = max(1, round(min(72, bw) * scale))
-        target_h = max(1, round(min(48, bh) * scale))
+        target_w = max(1, round(min(110, bw) * 1.6 * scale))
+        target_h = max(1, round(min(75, bh) * 1.6 * scale))
         bush = fit_sprite(bush, target_w, target_h)
         screen.blit(bush, (round(x), ground_top + 105 - bush.get_height()))
 
@@ -204,8 +204,8 @@ def draw_world_background(screen, camera_x, elapsed, world_assets):
         x = (base_x - rock_shift) % (WIDTH + 300) - 150
         rock = world_assets["rocks"][(i * 5 + 7) % len(world_assets["rocks"])]
         rw, rh = rock.get_size()
-        target_w = max(1, round(min(34, rw) * scale))
-        target_h = max(1, round(min(26, rh) * scale))
+        target_w = max(1, round(min(52, rw) * 1.45 * scale))
+        target_h = max(1, round(min(40, rh) * 1.45 * scale))
         rock = fit_sprite(rock, target_w, target_h)
         y = min(HEIGHT - rock.get_height(), base_y)
         screen.blit(rock, (round(x), round(y - rock.get_height())))
@@ -344,11 +344,11 @@ def main():
         while snow_spawn_timer <= 0:
             snow_spawn_timer += random.uniform(0.018, 0.045)
             snow_particles.append([
-                random.uniform(WIDTH * 0.45, WIDTH + 35),
+                random.uniform(-20, WIDTH + 35),
                 random.uniform(-35, HEIGHT - 80),
-                random.uniform(-105, -70),
-                random.uniform(55, 105),
-                random.uniform(1.0, 2.2)
+                random.uniform(-145, -95),
+                random.uniform(75, 135),
+                random.uniform(1.6, 3.0)
             ])
         for flake in snow_particles:
             flake[0] += flake[2] * dt
@@ -359,12 +359,12 @@ def main():
         if abs(roof_target - roof_alpha) < 0.5:
             roof_alpha = roof_target
         draw_world_background(screen, camera_x, elapsed, world_assets)
-        # Snow is part of the exterior world and sits behind the train sprite.
-        # Opaque carriage panels naturally mask it; window openings reveal it.
-        for fx, fy, drift, fall, radius in snow_particles:
-            if -5 <= fx <= WIDTH + 5:
-                pygame.draw.circle(screen, (235, 243, 250), (round(fx), round(fy)), max(1, round(radius)))
         draw_train(screen, camera_x, light_level, elapsed, world_assets)
+        # Keep snowfall visible in the exterior sky and ground bands only.
+        # It never draws over the passenger seating/floor interior.
+        for fx, fy, drift, fall, radius in snow_particles:
+            if -5 <= fx <= WIDTH + 5 and (fy < TRAIN_TOP - 8 or fy > TRAIN_BOTTOM + 8):
+                pygame.draw.circle(screen, (235, 243, 250), (round(fx), round(fy)), max(1, round(radius)))
 
         if moving and anim_step in (0, 2):
             frame = sprites[facing]["walk"][0 if anim_step == 0 else 1]
