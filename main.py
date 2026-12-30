@@ -314,8 +314,10 @@ def main():
             tunnel_left = tunnel_duration
             tunnel_timer = random.uniform(18.0, 32.0)
         tunnel_left = max(0.0, tunnel_left - dt)
-        tunnel_progress = tunnel_left / max(0.001, tunnel_duration) if tunnel_left > 0 else 0.0
-        tunnel_strength = 0.78 * min(1.0, tunnel_progress * 3.0, (1.0 - tunnel_progress) * 3.0 + 0.34) if tunnel_left > 0 else 0.0
+        # Fade the outside world completely to black during the middle of a tunnel.
+        # The train and Kriko are drawn afterward, so the carriage interior stays visible.
+        tunnel_elapsed = tunnel_duration - tunnel_left if tunnel_left > 0 else 0.0
+        tunnel_strength = min(1.0, max(0.0, tunnel_elapsed), max(0.0, tunnel_left)) if tunnel_left > 0 else 0.0
 
         direction_name = KEY_DIRECTIONS[held_directions[-1]] if held_directions else None
         moving = direction_name is not None
@@ -372,7 +374,7 @@ def main():
         # keeping the passenger carriage interior unaffected.
         if tunnel_strength > 0:
             tunnel_overlay = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
-            tunnel_overlay.fill((2, 4, 12, round(235 * tunnel_strength)))
+            tunnel_overlay.fill((0, 0, 0, round(255 * tunnel_strength)))
             screen.blit(tunnel_overlay, (0, 0))
 
         # Barely perceptible carriage vibration, with a stronger constant rattle
