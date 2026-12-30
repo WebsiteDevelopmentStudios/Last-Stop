@@ -181,43 +181,47 @@ def draw_world_background(screen, camera_x, elapsed, world_assets):
     sky = pygame.transform.scale(world_assets["sky"], (WIDTH, HEIGHT))
     screen.blit(sky, (0, 0))
 
-    # Fill the bottom of the scene with a continuous grass landscape.
+    # Grass is the ground plane beneath the train, not a full-screen overlay.
     ground_top = TRAIN_TOP + 90
     grass_tile = pygame.transform.scale(world_assets["grass"], (256, 256))
+    grass_shift = (elapsed * 22.0) % 256.0
     for row_y in range(ground_top, HEIGHT, 256):
         for col_x in range(-256, WIDTH + 256, 256):
-            screen.blit(grass_tile, (col_x, row_y))
+            screen.blit(grass_tile, (round(col_x - grass_shift), row_y))
 
-    # Trees are ten times the previous on-screen render bounds.
-    tree_shift = (elapsed * 13.0) % 460.0
-    for i in range(-2, 6):
-        x = i * 460 - tree_shift
-        tree = fit_sprite(world_assets["trees"][(i + 24) % len(world_assets["trees"])], 920, 1080)
+    # Keep distant trees modest and spaced out along the horizon.
+    tree_shift = (elapsed * 13.0) % 300.0
+    for i in range(-1, 7):
+        x = i * 300 - tree_shift
+        tree = fit_sprite(world_assets["trees"][(i + 24) % len(world_assets["trees"])], 150, 170)
         screen.blit(tree, (round(x), ground_top - tree.get_height()))
 
-    # Large bushes sit along the grass edge with varied spacing and scale.
-    bush_shift = (elapsed * 34.0) % 330.0
-    bush_layout = [(0,0.92),(115,1.18),(260,0.78),(390,1.10),(555,0.88),(700,1.22),(865,0.84),(1010,1.08),(1160,0.96),(1325,1.16)]
+    # Bushes form a low, sparse line near the grass edge.
+    bush_shift = (elapsed * 28.0) % 230.0
+    bush_layout = [(35,0.85),(190,1.0),(365,0.78),(545,1.05),(735,0.88),(915,1.0),(1090,0.82)]
     for i, (base_x, scale) in enumerate(bush_layout):
-        x = (base_x - bush_shift) % (WIDTH + 420) - 210
+        x = (base_x - bush_shift) % (WIDTH + 300) - 150
         bush = world_assets["bushes"][(i * 3 + 5) % len(world_assets["bushes"])]
         bw, bh = bush.get_size()
-        bush = pygame.transform.scale(bush, (max(1, round(bw * 2.8 * scale)), max(1, round(bh * 2.8 * scale))))
-        screen.blit(bush, (round(x), ground_top + 115 - bush.get_height()))
+        target_w = max(1, round(min(72, bw) * scale))
+        target_h = max(1, round(min(48, bh) * scale))
+        bush = fit_sprite(bush, target_w, target_h)
+        screen.blit(bush, (round(x), ground_top + 105 - bush.get_height()))
 
-    # Scatter rocks across the grass with varied sizes and heights.
-    rock_shift = (elapsed * 52.0) % 260.0
-    rng = random.Random(8421)
-    for i in range(32):
-        base_x = rng.randint(0, WIDTH + 520)
-        base_y = rng.randint(ground_top + 70, HEIGHT - 12)
-        scale = rng.uniform(0.75, 1.65)
-        x = (base_x - rock_shift) % (WIDTH + 520) - 80
-        rock = world_assets["rocks"][rng.randrange(len(world_assets["rocks"]))]
+    # A small number of rocks are scattered over the ground at varied heights.
+    rock_shift = (elapsed * 17.0) % 310.0
+    rock_layout = [(55,520,0.9),(155,590,1.1),(285,545,0.8),(405,615,1.0),
+                   (555,555,1.15),(675,600,0.85),(805,535,1.0),(930,590,0.9),
+                   (1060,555,1.1),(1190,615,0.85)]
+    for i, (base_x, base_y, scale) in enumerate(rock_layout):
+        x = (base_x - rock_shift) % (WIDTH + 300) - 150
+        rock = world_assets["rocks"][(i * 5 + 7) % len(world_assets["rocks"])]
         rw, rh = rock.get_size()
-        rock = pygame.transform.scale(rock, (max(1, round(rw * 1.9 * scale)), max(1, round(rh * 1.9 * scale))))
-        screen.blit(rock, (round(x), round(base_y - rock.get_height())))
-
+        target_w = max(1, round(min(34, rw) * scale))
+        target_h = max(1, round(min(26, rh) * scale))
+        rock = fit_sprite(rock, target_w, target_h)
+        y = min(HEIGHT - rock.get_height(), base_y)
+        screen.blit(rock, (round(x), round(y - rock.get_height())))
 
 def draw_train(screen, camera_x, light_level, elapsed, world_assets):
     # The two 100x100 files are animation frames of ONE complete carriage.
