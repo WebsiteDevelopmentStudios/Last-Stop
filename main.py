@@ -104,7 +104,9 @@ def is_outside_gap(world_x):
     # The couplers are part of the supplied carriage artwork. Treat the end
     # sections as exterior walkway so the roof fades over Kriko there.
     local_x = world_x - carriage_index(world_x) * CARRIAGE_PITCH
-    coupler_zone = min(48, CARRIAGE_WIDTH // 10)
+    # Trigger the roof only when Kriko is actually at the outermost coupler edge.
+    # The previous 48px zone covered him while he was still inside the carriage.
+    coupler_zone = 8
     return local_x < coupler_zone or local_x >= CARRIAGE_WIDTH - coupler_zone
 
 def obstacles_near(x):
