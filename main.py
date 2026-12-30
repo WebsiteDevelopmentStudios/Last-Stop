@@ -114,7 +114,7 @@ def is_outside_gap(world_x):
 
 def obstacles_near(x):
     obstacles = []
-    first = math.floor((x - WIDTH) / CARRIAGE_PITCH) - 1
+    first = max(0, math.floor((x - WIDTH) / CARRIAGE_PITCH) - 1)
     last = math.floor((x + WIDTH) / CARRIAGE_PITCH) + 1
     for index in range(first, last + 1):
         left = index * CARRIAGE_PITCH
@@ -134,7 +134,7 @@ def move_player(player, dx, dy):
         max_y = TRAIN_BOTTOM - 42 - PLAYER_HIT_H / 2
 
     old_x = player.x
-    player.x += dx
+    player.x = max(0.0, player.x + dx)  # Rear coupler is the hard end of the train.
     if any(player_hitbox(player).colliderect(obstacle)
            for obstacle in obstacles_near(player.x)):
         player.x = old_x
@@ -246,7 +246,7 @@ def draw_train(screen, camera_x, light_level, elapsed, world_assets):
     # Alternate them at 4 FPS; do not place both side-by-side.
     frame = world_assets["train_frames"][int(elapsed * 12.0) % 2]
     carriage = pygame.transform.scale(frame, (CARRIAGE_WIDTH, CARRIAGE_WIDTH))
-    first = math.floor(camera_x / CARRIAGE_PITCH) - 1
+    first = max(0, math.floor(camera_x / CARRIAGE_PITCH) - 1)
     last = math.floor((camera_x + WIDTH) / CARRIAGE_PITCH) + 1
 
     # The artwork's transparent 100x100 canvas centers the train vertically.
@@ -265,7 +265,7 @@ def draw_train(screen, camera_x, light_level, elapsed, world_assets):
 def draw_train_roof(screen, camera_x, roof_alpha, world_assets):
     if roof_alpha <= 0:
         return
-    first = math.floor(camera_x / CARRIAGE_PITCH) - 1
+    first = max(0, math.floor(camera_x / CARRIAGE_PITCH) - 1)
     last = math.floor((camera_x + WIDTH) / CARRIAGE_PITCH) + 1
 
     # Roof artwork uses the exact same 100x100 canvas, scale, and placement
@@ -292,7 +292,7 @@ def main():
     small = pygame.font.Font(None, 19)
     sprites = load_sprites()
     world_assets = load_world_assets()
-    player = pygame.Vector2(0, (TRAIN_TOP + TRAIN_BOTTOM) / 2)
+    player = pygame.Vector2(CARRIAGE_WIDTH / 2, (TRAIN_TOP + TRAIN_BOTTOM) / 2)
     facing = "down"
     held_directions = []
     anim_time = 0.0
@@ -374,14 +374,16 @@ def main():
         # so flakes appear through windows but never over the seats/floor.
         snow_spawn_timer -= dt
         while snow_spawn_timer <= 0:
-            snow_spawn_timer += random.uniform(0.006, 0.018)
+            snow_spawn_timer += random.uniform(0.0025, 0.006)
             snow_particles.append([
                 random.uniform(-20, WIDTH + 35),
                 random.uniform(-35, HEIGHT - 80),
-                random.uniform(-285, -190),
-                random.uniform(165, 285),
-                random.uniform(2.0, 4.2)
+                random.uniform(-340, -230),
+                random.uniform(210, 370),
+                random.uniform(2.8, 5.6)
             ])
+        if len(snow_particles) > 1800:
+            del snow_particles[:len(snow_particles) - 1800]
         for flake in snow_particles:
             flake[0] += flake[2] * dt
             flake[1] += flake[3] * dt
