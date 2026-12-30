@@ -100,14 +100,17 @@ def player_hitbox(pos):
 def carriage_index(world_x):
     return math.floor(world_x / CARRIAGE_PITCH)
 
-def is_outside_gap(world_x):
-    # The couplers are part of the supplied carriage artwork. Treat the end
-    # sections as exterior walkway so the roof fades over Kriko there.
+def is_coupler_zone(world_x):
+    # The coupler is the narrow black end section in the user's train artwork.
     local_x = world_x - carriage_index(world_x) * CARRIAGE_PITCH
-    # Trigger the roof only when Kriko is actually at the outermost coupler edge.
-    # The previous 48px zone covered him while he was still inside the carriage.
-    coupler_zone = 8
+    coupler_zone = 72
     return local_x < coupler_zone or local_x >= CARRIAGE_WIDTH - coupler_zone
+
+
+def is_outside_gap(world_x):
+    # Roof transition is limited to the actual outermost coupler edge.
+    local_x = world_x - carriage_index(world_x) * CARRIAGE_PITCH
+    return local_x < 8 or local_x >= CARRIAGE_WIDTH - 8
 
 def obstacles_near(x):
     obstacles = []
@@ -120,20 +123,36 @@ def obstacles_near(x):
     return obstacles
 
 def move_player(player, dx, dy):
-    # Resolve movement on each axis so Kriko can walk around seat edges.
-    old_x = player.x
-    player.x += dx
-    hit = player_hitbox(player)
-    if any(hit.colliderect(obstacle) for obstacle in obstacles_near(player.x)):
-        player.x = old_x
-    old_y = player.y
-    player.y += dy
+    # Normal carriage floor bounds.
     min_y = TRAIN_TOP + PLAYER_HIT_H / 2 + 2
     max_y = TRAIN_BOTTOM - PLAYER_HIT_H / 2 - 2
-    player.y = max(min_y, min(max_y, player.y))
-    hit = player_hitbox(player)
-    if any(hit.colliderect(obstacle) for obstacle in obstacles_near(player.x)):
+
+    # Coupler walk surface is narrower than the passenger floor. Keep Kriko's
+    # hitbox on its central deck instead of letting him step over either edge.
+    if is_coupler_zone(player.x):
+        min_y = TRAIN_TOP + 42 + PLAYER_HIT_H / 2
+        max_y = TRAIN_BOTTOM - 42 - PLAYER_HIT_H / 2
+
+    old_x = player.x
+    player.x += dx
+    if any(player_hitbox(player).colliderect(obstacle)
+           for obstacle in obstacles_near(player.x)):
+        player.x = old_x
+
+    old_y = player.y
+    player.y = max(min_y, min(max_y, player.y + dy))
+    if any(player_hitbox(player).colliderect(obstacle)
+           for obstacle in obstacles_near(player.x)):
         player.y = old_y
+    # Reapply coupler limits after collision resolution, including when moving
+    # sideways onto a coupler from the carriage interior.
+    if is_coupler_zone(player.x):
+        player.y = max(TRAIN_TOP + 42 + PLAYER_HIT_H / 2,
+                       min(TRAIN_BOTTOM - 42 - PLAYER_HIT_H / 2, player.y))
+    else:
+        player.y = max(TRAIN_TOP + PLAYER_HIT_H / 2 + 2,
+                       min(TRAIN_BOTTOM - PLAYER_HIT_H / 2 - 2, player.y))
+
 
 def draw_forest_window(screen, rect, elapsed, world_assets):
     # The supplied sky image is the distant backdrop; the sprite atlases sit in
