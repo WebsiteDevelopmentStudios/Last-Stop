@@ -256,17 +256,6 @@ def draw_train(screen, camera_x, light_level, elapsed, world_assets):
         pygame.draw.circle(screen, steel, (gap_x + CARRIAGE_GAP - 13, cy), 11)
         pygame.draw.circle(screen, steel_light, (gap_x + CARRIAGE_GAP // 2, cy), 8)
 
-    # Snow remains visible only in the exposed gap between carriages.
-    if is_outside_gap(camera_x + WIDTH / 2):
-        snow_layer = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
-        for index in range(first, last + 1):
-            gap_x = round(index * CARRIAGE_PITCH + CARRIAGE_WIDTH - camera_x)
-            for flake in range(10):
-                fx = gap_x + 8 + ((flake * 13 + int(elapsed * (20 + flake))) % max(1, CARRIAGE_GAP - 16))
-                fy = TRAIN_TOP + ((flake * 29 + int(elapsed * (28 + flake * 2))) % (TRAIN_BOTTOM - TRAIN_TOP))
-                pygame.draw.circle(snow_layer, (232, 241, 249, 220), (fx, fy), 1 + flake % 2)
-        screen.blit(snow_layer, (0, 0))
-
     shade = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
     shade.fill((5, 8, 14, int(30 + (1.0 - light_level) * 105)))
     screen.blit(shade, (0, 0))
@@ -378,37 +367,33 @@ def main():
 
         camera_x = player.x - WIDTH / 2
         outside_gap = is_outside_gap(player.x)
-        if outside_gap:
-            snow_spawn_timer -= dt
-            if snow_spawn_timer <= 0:
-                snow_spawn_timer = random.uniform(0.025, 0.075)
-                gap_left = carriage_index(player.x) * CARRIAGE_PITCH + CARRIAGE_WIDTH
-                gap_right = gap_left + CARRIAGE_GAP
-                snow_particles.append([random.uniform(gap_left + 4, gap_right - 4),
-                                       random.uniform(TRAIN_TOP - 15, TRAIN_BOTTOM + 15),
-                                       random.uniform(-12, 12), random.uniform(45, 95),
-                                       random.uniform(1.0, 2.2)])
-            for flake in snow_particles:
-                flake[1] += flake[3] * dt
-                flake[0] += flake[2] * dt
-            gap_left = carriage_index(player.x) * CARRIAGE_PITCH + CARRIAGE_WIDTH
-            gap_right = gap_left + CARRIAGE_GAP
-            snow_particles = [p for p in snow_particles if p[1] < TRAIN_BOTTOM + 20 and gap_left <= p[0] <= gap_right]
-        else:
-            snow_spawn_timer = 0.0
-            snow_particles.clear()
-
+        # Exterior snowfall is continuous. It is drawn behind the train below,
+        # so flakes appear through windows but never over the seats/floor.
+        snow_spawn_timer -= dt
+        while snow_spawn_timer <= 0:
+            snow_spawn_timer += random.uniform(0.018, 0.045)
+            snow_particles.append([
+                random.uniform(WIDTH * 0.45, WIDTH + 35),
+                random.uniform(-35, HEIGHT - 80),
+                random.uniform(-105, -70),
+                random.uniform(55, 105),
+                random.uniform(1.0, 2.2)
+            ])
+        for flake in snow_particles:
+            flake[0] += flake[2] * dt
+            flake[1] += flake[3] * dt
+        snow_particles = [p for p in snow_particles if p[0] > -20 and p[1] < HEIGHT + 20]
         roof_target = 220.0 if outside_gap else 0.0
         roof_alpha += (roof_target - roof_alpha) * min(1.0, dt * 5.5)
         if abs(roof_target - roof_alpha) < 0.5:
             roof_alpha = roof_target
         draw_world_background(screen, camera_x, elapsed, world_assets)
+        # Snow is part of the exterior world and sits behind the train sprite.
+        # Opaque carriage panels naturally mask it; window openings reveal it.
+        for fx, fy, drift, fall, radius in snow_particles:
+            if -5 <= fx <= WIDTH + 5:
+                pygame.draw.circle(screen, (235, 243, 250), (round(fx), round(fy)), max(1, round(radius)))
         draw_train(screen, camera_x, light_level, elapsed, world_assets)
-        if outside_gap:
-            for fx, fy, drift, fall, radius in snow_particles:
-                sx, sy = round(fx - camera_x), round(fy)
-                if -5 <= sx <= WIDTH + 5:
-                    pygame.draw.circle(screen, (235, 243, 250), (sx, sy), max(1, round(radius)))
 
         if moving and anim_step in (0, 2):
             frame = sprites[facing]["walk"][0 if anim_step == 0 else 1]
