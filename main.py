@@ -10,7 +10,7 @@ WALK_SPEED = 110
 SPRINT_SPEED = 190
 ANIMATION_STEP = 0.25
 SPRINT_ANIMATION_STEP = 0.20
-PLAYER_SIZE = 64
+PLAYER_SIZE = 74
 TRAIN_TOP = 220
 TRAIN_BOTTOM = 420
 PLAYER_MIN_Y = 70
@@ -215,7 +215,7 @@ def draw_world_background(screen, camera_x, elapsed, world_assets):
 def draw_train(screen, camera_x, light_level, elapsed, world_assets):
     # The two 100x100 files are animation frames of ONE complete carriage.
     # Alternate them at 4 FPS; do not place both side-by-side.
-    frame = world_assets["train_frames"][int(elapsed * 4.0) % 2]
+    frame = world_assets["train_frames"][int(elapsed * 12.0) % 2]
     carriage = pygame.transform.scale(frame, (CARRIAGE_WIDTH, CARRIAGE_WIDTH))
     first = math.floor(camera_x / CARRIAGE_PITCH) - 1
     last = math.floor((camera_x + WIDTH) / CARRIAGE_PITCH) + 1
@@ -274,9 +274,9 @@ def main():
     snow_spawn_timer = 0.0
     roof_alpha = 0.0
     elapsed = 0.0
-    bump_timer = random.uniform(7.0, 14.0)
-    bump_left = 0.0
-    bump_duration = 0.0
+    tunnel_timer = random.uniform(12.0, 22.0)
+    tunnel_left = 0.0
+    tunnel_duration = 0.0
     flicker_timer = random.uniform(4.0, 10.0)
     flicker_left = 0.0
     flicker_duration = 0.0
@@ -299,17 +299,6 @@ def main():
                 if event.key in held_directions:
                     held_directions.remove(event.key)
 
-        bump_timer -= dt
-        if bump_timer <= 0:
-            bump_duration = random.uniform(0.45, 0.95)
-            bump_left = bump_duration
-            bump_timer = random.uniform(8.0, 17.0)
-        bump_left = max(0.0, bump_left - dt)
-        bump_offset = 0
-        if bump_left > 0:
-            progress = 1.0 - bump_left / bump_duration
-            bump_offset = round(math.sin(progress * math.pi * 6) * 5 * (1.0 - progress * 0.35))
-
         flicker_timer -= dt
         if flicker_timer <= 0:
             flicker_duration = random.uniform(0.18, 0.55)
@@ -317,6 +306,16 @@ def main():
             flicker_timer = random.uniform(5.0, 13.0)
         flicker_left = max(0.0, flicker_left - dt)
         light_level = random.uniform(0.48, 0.72) if flicker_left > 0 else 1.0
+
+        # Occasional tunnel passages darken the exterior world only.
+        tunnel_timer -= dt
+        if tunnel_timer <= 0 and tunnel_left <= 0:
+            tunnel_duration = random.uniform(3.0, 6.5)
+            tunnel_left = tunnel_duration
+            tunnel_timer = random.uniform(18.0, 32.0)
+        tunnel_left = max(0.0, tunnel_left - dt)
+        tunnel_progress = tunnel_left / max(0.001, tunnel_duration) if tunnel_left > 0 else 0.0
+        tunnel_strength = 0.78 * min(1.0, tunnel_progress * 3.0, (1.0 - tunnel_progress) * 3.0 + 0.34) if tunnel_left > 0 else 0.0
 
         direction_name = KEY_DIRECTIONS[held_directions[-1]] if held_directions else None
         moving = direction_name is not None
@@ -344,13 +343,13 @@ def main():
         # so flakes appear through windows but never over the seats/floor.
         snow_spawn_timer -= dt
         while snow_spawn_timer <= 0:
-            snow_spawn_timer += random.uniform(0.018, 0.045)
+            snow_spawn_timer += random.uniform(0.006, 0.018)
             snow_particles.append([
                 random.uniform(-20, WIDTH + 35),
                 random.uniform(-35, HEIGHT - 80),
-                random.uniform(-145, -95),
-                random.uniform(75, 135),
-                random.uniform(1.6, 3.0)
+                random.uniform(-285, -190),
+                random.uniform(165, 285),
+                random.uniform(2.0, 4.2)
             ])
         for flake in snow_particles:
             flake[0] += flake[2] * dt
@@ -361,24 +360,48 @@ def main():
         if abs(roof_target - roof_alpha) < 0.5:
             roof_alpha = roof_target
         draw_world_background(screen, camera_x, elapsed, world_assets)
-        draw_train(screen, camera_x, light_level, elapsed, world_assets)
-        # Keep snowfall visible in the exterior sky and ground bands only.
-        # It never draws over the passenger seating/floor interior.
+        # Snow gusts are fast and dense, drifting down-left with the train's motion.
         for fx, fy, drift, fall, radius in snow_particles:
             if -5 <= fx <= WIDTH + 5 and (fy < TRAIN_TOP - 8 or fy > TRAIN_BOTTOM + 8):
-                pygame.draw.circle(screen, (235, 243, 250), (round(fx), round(fy)), max(1, round(radius)))
+                pygame.draw.line(screen, (235, 243, 250),
+                                 (round(fx), round(fy)),
+                                 (round(fx - radius * 2.8), round(fy + radius * 1.8)),
+                                 max(1, round(radius * 0.7)))
+
+        # Tunnel darkness is applied to the exterior before the train is drawn,
+        # keeping the passenger carriage interior unaffected.
+        if tunnel_strength > 0:
+            tunnel_overlay = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+            tunnel_overlay.fill((2, 4, 12, round(235 * tunnel_strength)))
+            screen.blit(tunnel_overlay, (0, 0))
+
+        # Barely perceptible carriage vibration, with a stronger constant rattle
+        # for Kriko while outside on the coupler/roof.
+        train_shake_x = math.sin(elapsed * 17.0) * 0.65
+        train_shake_y = math.sin(elapsed * 13.0) * 0.55
+        outside_gap = is_outside_gap(player.x)
+        draw_train(screen, camera_x + train_shake_x, light_level, elapsed, world_assets)
 
         if moving and anim_step in (0, 2):
             frame = sprites[facing]["walk"][0 if anim_step == 0 else 1]
         else:
             frame = sprites[facing]["idle"]
         rendered = pygame.transform.scale(frame, (PLAYER_SIZE, PLAYER_SIZE))
-        rect = rendered.get_rect(midbottom=(WIDTH // 2, round(player.y + 18 + bump_offset)))
+        if outside_gap:
+            player_shake_x = math.sin(elapsed * 31.0) * 3.2
+            player_shake_y = math.sin(elapsed * 27.0 + 0.8) * 2.8
+        else:
+            player_shake_x = math.sin(elapsed * 8.0) * 0.7
+            player_shake_y = math.sin(elapsed * 6.5 + 0.8) * 0.55
+        rect = rendered.get_rect(midbottom=(
+            round(WIDTH // 2 + player_shake_x),
+            round(player.y + 18 + player_shake_y + train_shake_y)
+        ))
         screen.blit(rendered, rect)
         # The roof is deliberately drawn after Kriko, covering him when he is
         # outside on top of a carriage. Its alpha eases during entry/exit.
         if roof_alpha > 0:
-            draw_train_roof(screen, camera_x, roof_alpha, world_assets)
+            draw_train_roof(screen, camera_x + train_shake_x, roof_alpha, world_assets)
 
         screen.blit(font.render("LAST STOP  |  TRAIN TEST", True, (238, 238, 244)), (22, 18))
         screen.blit(small.render("WASD / Arrows: move   SHIFT: sprint   ESC: quit", True, (220, 225, 232)), (22, 47))
