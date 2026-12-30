@@ -16,7 +16,7 @@ TRAIN_BOTTOM = 420
 PLAYER_MIN_Y = 70
 PLAYER_MAX_Y = HEIGHT - 70
 CARRIAGE_WIDTH = 1000
-CARRIAGE_GAP = 76
+CARRIAGE_GAP = 0
 CARRIAGE_PITCH = CARRIAGE_WIDTH + CARRIAGE_GAP
 PLAYER_HIT_W = 28
 PLAYER_HIT_H = 28
@@ -101,8 +101,11 @@ def carriage_index(world_x):
     return math.floor(world_x / CARRIAGE_PITCH)
 
 def is_outside_gap(world_x):
+    # The couplers are part of the supplied carriage artwork. Treat the end
+    # sections as exterior walkway so the roof fades over Kriko there.
     local_x = world_x - carriage_index(world_x) * CARRIAGE_PITCH
-    return CARRIAGE_WIDTH <= local_x < CARRIAGE_PITCH
+    coupler_zone = min(48, CARRIAGE_WIDTH // 10)
+    return local_x < coupler_zone or local_x >= CARRIAGE_WIDTH - coupler_zone
 
 def obstacles_near(x):
     obstacles = []
@@ -120,27 +123,15 @@ def obstacles_near(x):
     return obstacles
 
 def move_player(player, dx, dy):
-    obstacles = obstacles_near(player.x)
-    # Resolve each axis separately to prevent clipping through corners or walls.
+    # The carriage floor is a continuous walkable platform. Clamp the player's
+    # feet inside its top/bottom boundaries, including across the coupler joins.
+    # This keeps the lower half accessible while preventing falls off the train.
     player.x += dx
-    hit = player_hitbox(player)
-    for obstacle in obstacles:
-        if hit.colliderect(obstacle):
-            if dx > 0:
-                player.x = obstacle.left - PLAYER_HIT_W / 2
-            elif dx < 0:
-                player.x = obstacle.right + PLAYER_HIT_W / 2
-            hit = player_hitbox(player)
     player.y += dy
-    player.y = max(PLAYER_MIN_Y, min(PLAYER_MAX_Y, player.y))
-    hit = player_hitbox(player)
-    for obstacle in obstacles_near(player.x):
-        if hit.colliderect(obstacle):
-            if dy > 0:
-                player.y = obstacle.top - 5 - PLAYER_HIT_H / 2
-            elif dy < 0:
-                player.y = obstacle.bottom - 5 + PLAYER_HIT_H / 2
-            hit = player_hitbox(player)
+    min_y = TRAIN_TOP + PLAYER_HIT_H / 2 + 2
+    max_y = TRAIN_BOTTOM - PLAYER_HIT_H / 2 - 2
+    player.y = max(min_y, min(max_y, player.y))
+
 
 def draw_forest_window(screen, rect, elapsed, world_assets):
     # The supplied sky image is the distant backdrop; the sprite atlases sit in
