@@ -197,12 +197,22 @@ def draw_world_background(screen, camera_x, elapsed, world_assets):
         for col_x in range(-256, WIDTH + 256, 256):
             screen.blit(grass_tile, (round(col_x - grass_shift), row_y))
 
-    # Keep distant trees modest and spaced out along the horizon.
-    tree_shift = (elapsed * 13.0) % 300.0
-    for i in range(-1, 7):
-        x = i * 300 - tree_shift
-        tree = fit_sprite(world_assets["trees"][(i + 24) % len(world_assets["trees"])], 230, 250)
-        screen.blit(tree, (round(x), ground_top - tree.get_height()))
+    # Continuous tree parallax: use a fixed repeating spacing and draw every
+    # tree whose bounds intersect the screen. This avoids wrap gaps/jumps.
+    tree_spacing = 280
+    tree_shift = (elapsed * 13.0) % tree_spacing
+    tree_height_limit = max(80, ground_top - 18)
+    tree_sources = world_assets["trees"]
+    first_tree = math.floor((tree_shift - tree_spacing) / tree_spacing)
+    last_tree = math.ceil((WIDTH + tree_spacing) / tree_spacing)
+    for slot in range(first_tree, last_tree + 1):
+        world_slot = slot + math.floor(elapsed * 13.0 / tree_spacing)
+        x = round(slot * tree_spacing - tree_shift)
+        source = tree_sources[(world_slot + 24) % len(tree_sources)]
+        tree = fit_sprite(source, 230, tree_height_limit)
+        # Anchor every tree by its feet so the full sprite stays above the
+        # horizon line rather than being vertically clipped by the screen.
+        screen.blit(tree, (x, ground_top - tree.get_height()))
 
     # Bushes form a low, sparse line near the grass edge.
     bush_shift = (elapsed * 28.0) % 230.0
