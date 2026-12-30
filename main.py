@@ -13,8 +13,8 @@ SPRINT_ANIMATION_STEP = 0.20
 PLAYER_SIZE = 64
 TRAIN_TOP = 220
 TRAIN_BOTTOM = 420
-PLAYER_MIN_Y = TRAIN_TOP + 30
-PLAYER_MAX_Y = TRAIN_BOTTOM - 26
+PLAYER_MIN_Y = 70
+PLAYER_MAX_Y = HEIGHT - 70
 CARRIAGE_WIDTH = 1000
 CARRIAGE_GAP = 76
 CARRIAGE_PITCH = CARRIAGE_WIDTH + CARRIAGE_GAP
@@ -110,17 +110,13 @@ def obstacles_near(x):
     last = math.floor((x + WIDTH) / CARRIAGE_PITCH) + 1
     for index in range(first, last + 1):
         left = index * CARRIAGE_PITCH
-        # Keep a clear center aisle so Kriko can pass through the carriage doors.
-        # Seat collision zones stop above and below this doorway corridor.
-        aisle_top = TRAIN_TOP + 74
-        aisle_bottom = TRAIN_TOP + 140
-        obstacles.append(pygame.Rect(left + 18, TRAIN_TOP + 12, CARRIAGE_WIDTH - 36, 62))
-        obstacles.append(pygame.Rect(left + 18, aisle_bottom, CARRIAGE_WIDTH - 36, TRAIN_BOTTOM - aisle_bottom))
-        doorway_top = aisle_top
-        doorway_bottom = aisle_bottom
+        # Only the solid end walls block movement. The carriage interior
+        # (including both seat rows and the lower half) remains walkable.
+        doorway_top = TRAIN_TOP
+        doorway_bottom = TRAIN_BOTTOM
         for edge_x in (left - 8, left + CARRIAGE_WIDTH - 8):
-            obstacles.append(pygame.Rect(edge_x, TRAIN_TOP, 16, doorway_top - TRAIN_TOP))
-            obstacles.append(pygame.Rect(edge_x, doorway_bottom, 16, TRAIN_BOTTOM - doorway_bottom))
+            obstacles.append(pygame.Rect(edge_x, TRAIN_TOP - 80, 16, 80))
+            obstacles.append(pygame.Rect(edge_x, TRAIN_BOTTOM, 16, 80))
     return obstacles
 
 def move_player(player, dx, dy):
@@ -234,21 +230,11 @@ def draw_train(screen, camera_x, light_level, elapsed, world_assets):
     # The artwork's transparent 100x100 canvas centers the train vertically.
     # This offset enlarges the visible body to fill the carriage interior.
     sprite_y = TRAIN_TOP - round(CARRIAGE_WIDTH * 0.30)
-    # The supplied sprite has a black matte around the carriage. Make that
-    # matte transparent so the world scenery can render around the train.
-    # Preserve the sprite's black end-coupler pieces as solid end bars.
-    carriage.set_colorkey((0, 0, 0))
-    body_top = sprite_y + round(CARRIAGE_WIDTH * 0.20)
-    body_height = round(CARRIAGE_WIDTH * 0.60)
-    coupler_width = max(18, round(CARRIAGE_WIDTH * 0.035))
+    # Draw the supplied artwork unchanged. Its own black end pieces are
+    # the couplers; do not key out black pixels or paint replacement bars.
     for index in range(first, last + 1):
         x = round(index * CARRIAGE_PITCH - camera_x)
         screen.blit(carriage, (x, sprite_y))
-        pygame.draw.rect(screen, (8, 8, 8),
-                         (x, body_top, coupler_width, body_height))
-        pygame.draw.rect(screen, (8, 8, 8),
-                         (x + CARRIAGE_WIDTH - coupler_width, body_top,
-                          coupler_width, body_height))
 
     shade = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
     shade.fill((5, 8, 14, int(30 + (1.0 - light_level) * 105)))
