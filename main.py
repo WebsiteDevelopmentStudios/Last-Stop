@@ -234,27 +234,21 @@ def draw_train(screen, camera_x, light_level, elapsed, world_assets):
     # The artwork's transparent 100x100 canvas centers the train vertically.
     # This offset enlarges the visible body to fill the carriage interior.
     sprite_y = TRAIN_TOP - round(CARRIAGE_WIDTH * 0.30)
+    # The supplied sprite has a black matte around the carriage. Make that
+    # matte transparent so the world scenery can render around the train.
+    # Preserve the sprite's black end-coupler pieces as solid end bars.
+    carriage.set_colorkey((0, 0, 0))
+    body_top = sprite_y + round(CARRIAGE_WIDTH * 0.20)
+    body_height = round(CARRIAGE_WIDTH * 0.60)
+    coupler_width = max(18, round(CARRIAGE_WIDTH * 0.035))
     for index in range(first, last + 1):
         x = round(index * CARRIAGE_PITCH - camera_x)
         screen.blit(carriage, (x, sprite_y))
-
-    # Draw a visible metal knuckle coupler between adjacent carriages.
-    # No black placeholder rectangles: the connector is built from steel
-    # plates, a central drawbar, and rounded knuckle shapes.
-    for index in range(first, last + 1):
-        gap_x = round(index * CARRIAGE_PITCH + CARRIAGE_WIDTH - camera_x)
-        cy = TRAIN_TOP + (TRAIN_BOTTOM - TRAIN_TOP) // 2
-        steel = (105, 111, 116)
-        steel_light = (174, 180, 184)
-        steel_dark = (48, 54, 59)
-        pygame.draw.rect(screen, steel_dark, (gap_x - 3, cy - 20, CARRIAGE_GAP + 6, 40), border_radius=7)
-        pygame.draw.rect(screen, steel, (gap_x + 4, cy - 13, CARRIAGE_GAP - 8, 26), border_radius=8)
-        pygame.draw.rect(screen, steel_light, (gap_x + 10, cy - 8, CARRIAGE_GAP - 20, 8), border_radius=4)
-        pygame.draw.circle(screen, steel_dark, (gap_x + 13, cy), 17)
-        pygame.draw.circle(screen, steel, (gap_x + 13, cy), 11)
-        pygame.draw.circle(screen, steel_dark, (gap_x + CARRIAGE_GAP - 13, cy), 17)
-        pygame.draw.circle(screen, steel, (gap_x + CARRIAGE_GAP - 13, cy), 11)
-        pygame.draw.circle(screen, steel_light, (gap_x + CARRIAGE_GAP // 2, cy), 8)
+        pygame.draw.rect(screen, (8, 8, 8),
+                         (x, body_top, coupler_width, body_height))
+        pygame.draw.rect(screen, (8, 8, 8),
+                         (x + CARRIAGE_WIDTH - coupler_width, body_top,
+                          coupler_width, body_height))
 
     shade = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
     shade.fill((5, 8, 14, int(30 + (1.0 - light_level) * 105)))
