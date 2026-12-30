@@ -127,14 +127,17 @@ def move_player(player, dx, dy):
     min_y = TRAIN_TOP + PLAYER_HIT_H / 2 + 2
     max_y = TRAIN_BOTTOM - PLAYER_HIT_H / 2 - 2
 
-    # Coupler walk surface is narrower than the passenger floor. Keep Kriko's
-    # hitbox on its central deck instead of letting him step over either edge.
-    if is_coupler_zone(player.x):
-        min_y = TRAIN_TOP + 42 + PLAYER_HIT_H / 2
-        max_y = TRAIN_BOTTOM - 42 - PLAYER_HIT_H / 2
-
     old_x = player.x
-    player.x = max(0.0, player.x + dx)  # Rear coupler is the hard end of the train.
+    candidate_x = max(0.0, player.x + dx)  # Rear coupler is the hard end of the train.
+    # Do not snap the player vertically when stepping onto a narrow coupler.
+    # If their current lane would put the hitbox off the coupler deck, reject
+    # the sideways step and let them move into the safe lane first.
+    if is_coupler_zone(candidate_x):
+        coupler_min = TRAIN_TOP + 42 + PLAYER_HIT_H / 2
+        coupler_max = TRAIN_BOTTOM - 42 - PLAYER_HIT_H / 2
+        if player.y < coupler_min or player.y > coupler_max:
+            candidate_x = old_x
+    player.x = candidate_x
     if any(player_hitbox(player).colliderect(obstacle)
            for obstacle in obstacles_near(player.x)):
         player.x = old_x
@@ -144,14 +147,11 @@ def move_player(player, dx, dy):
     if any(player_hitbox(player).colliderect(obstacle)
            for obstacle in obstacles_near(player.x)):
         player.y = old_y
-    # Reapply coupler limits after collision resolution, including when moving
-    # sideways onto a coupler from the carriage interior.
+    # Coupler edges are solid: clamp movement there without teleporting.
     if is_coupler_zone(player.x):
-        player.y = max(TRAIN_TOP + 42 + PLAYER_HIT_H / 2,
-                       min(TRAIN_BOTTOM - 42 - PLAYER_HIT_H / 2, player.y))
-    else:
-        player.y = max(TRAIN_TOP + PLAYER_HIT_H / 2 + 2,
-                       min(TRAIN_BOTTOM - PLAYER_HIT_H / 2 - 2, player.y))
+        coupler_min = TRAIN_TOP + 42 + PLAYER_HIT_H / 2
+        coupler_max = TRAIN_BOTTOM - 42 - PLAYER_HIT_H / 2
+        player.y = max(coupler_min, min(coupler_max, player.y))
 
 
 def draw_forest_window(screen, rect, elapsed, world_assets):
@@ -209,9 +209,12 @@ def draw_world_background(screen, camera_x, elapsed, world_assets):
         world_slot = slot + math.floor(elapsed * 13.0 / tree_spacing)
         x = round(slot * tree_spacing - tree_shift)
         source = tree_sources[(world_slot + 24) % len(tree_sources)]
-        tree = fit_sprite(source, 230, tree_height_limit)
-        # Anchor every tree by its feet so the full sprite stays above the
-        # horizon line rather than being vertically clipped by the screen.
+        # Remove transparent atlas padding before scaling so the visible tree
+        # fills its allotted height instead of appearing tiny or cut off.
+        bounds = source.get_bounding_rect()
+        visible_tree = source.subsurface(bounds).copy() if bounds.width and bounds.height else source
+        tree = fit_sprite(visible_tree, 270, min(360, tree_height_limit + 70))
+        # Anchor the trimmed sprite by its visible base; keep the full canopy on-screen.
         screen.blit(tree, (x, ground_top - tree.get_height()))
 
     # Bushes form a low, sparse line near the grass edge.
@@ -256,6 +259,14 @@ def draw_train(screen, camera_x, light_level, elapsed, world_assets):
     # the couplers; do not key out black pixels or paint replacement bars.
     for index in range(first, last + 1):
         x = round(index * CARRIAGE_PITCH - camera_x)
+        # The supplied train frame contains its own track artwork at the
+        # bottom edge. Pull that strip out and place it beneath the rear car,
+        # so the caboose never appears to float at the end of the consist.
+        if index == 0:
+            track_source = frame.subsurface((0, round(frame.get_height() * 0.82),
+                                             frame.get_width(), frame.get_height() - round(frame.get_height() * 0.82)))
+            track_strip = pygame.transform.scale(track_source, (CARRIAGE_WIDTH, 150))
+            screen.blit(track_strip, (x, TRAIN_BOTTOM - 8))
         screen.blit(carriage, (x, sprite_y))
 
     shade = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
